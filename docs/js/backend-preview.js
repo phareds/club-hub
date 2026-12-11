@@ -1,0 +1,220 @@
+// PREVIEW backend: made-up sample data and pretend sign-in, kept only in
+// this browser tab. Used automatically until real Firebase settings are
+// pasted into js/config.js. Nothing here goes online.
+import { todayStr, mondayOf, addDays } from "./util.js";
+
+export const isPreview = true;
+
+const yr = new Date().getFullYear();
+const wk = mondayOf(todayStr());
+const yt = (q) => "https://www.youtube.com/results?search_query=" + encodeURIComponent(q);
+
+function sampleData() {
+  return {
+    setup: { adminUid: "u-admin" },
+    teams: {
+      t1: { name: "U10 Lions", year: yr },
+      t2: { name: "U10 Tigers", year: yr },
+      t3: { name: "U9 Eagles", year: yr },
+      t4: { name: "U9 Lions", year: yr - 1, retired: true },
+      t5: { name: "U8 Lions", year: yr - 1 },
+    },
+    users: {
+      "u-admin": { role: "admin", status: "approved", teamId: "t1", name: "Coach Alex (admin)" },
+      "u-coach": { role: "coach", status: "approved", teamId: "t2", name: "Coach Sam" },
+      "u-pending": { role: "coach", status: "pending", teamId: "t3", name: "Coach Jordan" },
+      "u-parent": { role: "parent", status: "approved", teamId: "t1" },
+      "u-p2": { role: "parent", status: "approved", teamId: "t1" },
+      "u-p3": { role: "parent", status: "approved", teamId: "t2" },
+      "u-wait": { role: "parent", status: "pending", teamId: "t1", email: "riley.family@example.com" },
+      "u-wait2": { role: "parent", status: "pending", teamId: "t2", email: "kim.family@example.com" },
+    },
+    invites: {
+      "jo.family@example.com": { teamId: "t1" },
+    },
+    plans: {
+      t1: {
+        message: "Welcome to the U10 Lions! This season is all about confidence on the ball, having fun and playing as a team. Every child gets equal game time.",
+        goals: "• Every player comfortable using both feet\n• Look up before passing\n• Try a shot whenever we're in range\n• Cheer each other on, win or lose",
+        parentTips: "Ten minutes in the backyard two or three times a week makes a big difference. Each week we'll post a focus and a few clips to try at home together. Please bring water, shin pads and a size 4 ball.",
+        format: "7v7",
+        formations: [
+          {
+            name: "Our usual shape", formation: "2-3-1",
+            notes: "What we play most weeks. Two at the back, three in midfield, one up front.",
+            roles: {
+              gk: { name: "", text: "Talk to your defenders and tell them where to go. Use your hands in the box, then look for a quick roll to a full-back. When we have the ball, step up to the edge of the box so you're our extra passer." },
+              l0p0: { name: "", text: "Stay goal side of their winger when they have the ball. When we win it, get wide by the touchline so the keeper or midfield can find you. Don't dribble across our own box." },
+              l0p1: { name: "", text: "Same as the left back on the other side. You're the last line with the keeper, so if both backs go forward, one of you always stays." },
+              l1p0: { name: "", text: "Work up and down the left side. Help the left back when we defend and get to the edge of their box when we attack." },
+              l1p1: { name: "", text: "You're the link. Always show for the ball between the defenders, turn and look forward. When we lose the ball, get back in front of our defenders first." },
+              l1p2: { name: "", text: "Work up and down the right side. Help the right back when we defend and get to the edge of their box when we attack." },
+              l2p0: { name: "", text: "Be the first defender: chase their defenders so they rush passes. When we have it, stay on the shoulder of the last defender and shoot whenever you get a chance." },
+            },
+            cells: {
+              "0-0": { p: { l0p0: [12, 14], l1p0: [16, 38] }, z: { l0p0: [0, 2, 30, 30], l1p0: [0, 24, 34, 54] } },
+              "1-1": { p: {}, z: { l1p1: [28, 30, 72, 66] } },
+            },
+            rowNotes: [
+              "Stay calm and pass out. Midfielders come short to help. If it's too crowded, play it down the line, not across our goal.",
+              "Look forward first. Wingers stay wide, striker stays high so we have space to pass into.",
+              "Get people into the box: striker near post, far-side winger far post, centre mid at the edge. Defenders hold at halfway.",
+            ],
+          },
+          {
+            name: "Holding a lead", formation: "3-2-1",
+            notes: "When we're ahead late in a game: an extra player at the back and the midfield stays in front of them.",
+            roles: {}, cells: {}, rowNotes: ["", "", ""],
+          },
+        ],
+        setPlays: [
+          { id: "sp1", type: "cornerFor", title: "Near-post corner", notes: "Right mid takes it from the right, left mid from the left. Striker runs to the near post, centre mid waits at the edge of the box for any clearance. Both backs stay at halfway.", shape: {}, ball: [98, 99], target: [60, 92], form: 0 },
+          { id: "sp4", type: "cornerFor", title: "Short corner", notes: "Left mid plays it short to the centre mid, who crosses from the edge of the box. Use this when their tall players crowd the goal.", shape: { l1p0: [8, 92], l1p1: [22, 86], l2p0: [55, 92] }, ball: [2, 99], target: [22, 86], form: 0 },
+          { id: "sp2", type: "cornerAgainst", title: "Defending corners", notes: "Everyone back. Keeper on the goal line, one player on each post, the rest mark space in the box. Striker stays at the edge of the box ready to break.", shape: { l0p0: [40, 3], l0p1: [60, 3], l1p0: [36, 12], l1p1: [50, 13], l1p2: [64, 12], l2p0: [50, 30] }, ball: [98, 1], target: null, form: 0 },
+          { id: "sp3", type: "freeKickFor", title: "Free kick near their box", notes: "Centre mid takes it. If we're close enough, shoot low at the far post. Striker and wingers follow it in for the rebound.", shape: {}, ball: [55, 76], target: [40, 98], form: 0 },
+        ],
+        videos: [
+          { title: "Search: how youth teams spread out when they have the ball", url: yt("youth soccer team shape spread out when we have the ball") },
+          { title: "Search: defending corners for kids", url: yt("defending corners youth soccer") },
+        ],
+      },
+    },
+    weeks: {
+      t1: {
+        w1: { weekOf: wk, title: "Shooting", skill: "shooting", notes: "This week we're working on shooting with the laces and aiming low into the corners. At home: set up two shoes as a goal and take 10 shots with each foot.", links: [
+          { title: "Shooting technique for kids (sample search)", url: yt("shooting technique for kids soccer") },
+          { title: "Club Instagram (sample link)", url: "https://www.instagram.com/" },
+        ] },
+        w2: { weekOf: addDays(wk, -7), title: "Passing with the inside of the foot", skill: "passing", notes: "Lock the ankle, plant foot next to the ball, follow through to your target.", links: [
+          { title: "Inside-foot passing drills (sample search)", url: yt("inside of the foot passing drill kids") },
+        ] },
+        w3: { weekOf: addDays(wk, 7), title: "Dribbling and turns", skill: "dribbling", notes: "Coming up next week: the drag-back and the inside hook turn.", links: [] },
+      },
+      t2: {
+        w4: { weekOf: wk, title: "Ball mastery", skill: "ballMastery", notes: "Toe taps, sole rolls and boxes. Little and often!", links: [
+          { title: "Ball mastery routine (sample search)", url: yt("ball mastery routine kids") },
+        ] },
+      },
+    },
+    videos: {
+      v1: { title: "Toe taps and sole rolls", url: yt("toe taps sole rolls ball mastery kids"), skill: "ballMastery", level: "beginner", description: "Two minutes a day. Stay on the balls of your feet.", good: 9, ok: 2, notUseful: 0 },
+      v2: { title: "Ball mastery: 20 touches challenge", url: yt("ball mastery 20 touches challenge"), skill: "ballMastery", level: "intermediate", description: "Combine inside, outside and sole touches.", good: 5, ok: 3, notUseful: 1 },
+      v3: { title: "Laces shot at home", url: yt("how to shoot with laces kids"), skill: "shooting", level: "beginner", description: "Toe pointed down, knee over the ball.", good: 7, ok: 1, notUseful: 0 },
+      v4: { title: "Finishing in the corners", url: yt("finishing drills corners kids soccer"), skill: "shooting", level: "intermediate", description: "Pick a corner before you shoot.", good: 3, ok: 2, notUseful: 2 },
+      v5: { title: "Volleys for confident players", url: yt("volley technique youth soccer"), skill: "shooting", level: "advanced", description: "", good: 1, ok: 1, notUseful: 0 },
+      v6: { title: "Wall passing", url: yt("wall passing drill kids soccer"), skill: "passing", level: "beginner", description: "A wall or a fence makes the perfect training partner.", good: 6, ok: 0, notUseful: 0 },
+      v7: { title: "First touch away from pressure", url: yt("first touch drill youth soccer"), skill: "firstTouch", level: "intermediate", description: "", good: 2, ok: 2, notUseful: 0 },
+      v8: { title: "Cone dribbling slalom", url: yt("cone dribbling slalom kids"), skill: "dribbling", level: "beginner", description: "Small touches, head up between cones.", good: 4, ok: 1, notUseful: 0 },
+      v9: { title: "Keeper: catching the ball (Facebook sample)", url: "https://www.facebook.com/", skill: "goalkeeping", level: "beginner", description: "Make a W with your hands.", good: 0, ok: 1, notUseful: 1 },
+    },
+    myRatings: { "u-parent": { v1: "good" } },
+  };
+}
+
+let db = sampleData();
+let current = null; // uid of pretend user
+let listener = () => {};
+let nextId = 100;
+const delay = (v) => new Promise((r) => setTimeout(() => r(v), 120));
+const clone = (v) => JSON.parse(JSON.stringify(v));
+
+export const PREVIEW_PEOPLE = [
+  { key: "", label: "Signed out" },
+  { key: "u-parent", label: "Parent (U10 Lions)" },
+  { key: "u-coach", label: "Coach Sam (U10 Tigers)" },
+  { key: "u-pending", label: "Coach waiting for approval" },
+  { key: "u-wait", label: "Parent waiting for approval" },
+  { key: "u-admin", label: "Admin" },
+  { key: "u-new", label: "New person (not registered)" },
+];
+// Pretend sign-in email for each pretend person (made-up addresses).
+const EMAILS = { "u-new": "new.family@example.com", "u-wait": "riley.family@example.com", "u-wait2": "kim.family@example.com" };
+const emailOf = (uid) => EMAILS[uid] || (uid ? uid.replace("u-", "") + "@example.com" : "");
+export function previewSwitch(uid) {
+  current = uid || null;
+  listener(current ? { uid: current, displayName: "", email: emailOf(current) } : null);
+}
+export function previewReset() { db = sampleData(); previewSwitch(current); }
+
+export function onAuth(cb) { listener = cb; setTimeout(() => cb(null), 0); }
+export async function signIn() { previewSwitch("u-new"); }
+export async function signOut() { previewSwitch(""); }
+
+export const getSetup = async () => delay(clone(db.setup));
+export async function claimAdmin(name) { db.setup = { adminUid: current }; db.users[current] = { role: "admin", status: "approved", teamId: "", name }; }
+export const getProfile = async (uid) => delay(db.users[uid] ? { uid, ...clone(db.users[uid]) } : null);
+export async function createProfile({ role, teamId, name }) {
+  if (role === "coach") { db.users[current] = { role, status: "pending", teamId, name }; return { status: "pending", teamId }; }
+  const email = emailOf(current).toLowerCase();
+  const inv = db.invites[email];
+  if (inv) {
+    db.users[current] = { role: "parent", status: "approved", teamId: inv.teamId };
+    delete db.invites[email];
+    return { status: "approved", teamId: inv.teamId, invited: true };
+  }
+  db.users[current] = { role: "parent", status: "pending", teamId, email: emailOf(current) };
+  return { status: "pending", teamId };
+}
+export async function updateProfile(uid, patch) { Object.assign(db.users[uid], patch); }
+export async function deleteProfile(uid) { delete db.users[uid]; delete db.myRatings[uid]; }
+export const listCoaches = async () => delay(Object.entries(db.users).filter(([, u]) => u.role !== "parent").map(([uid, u]) => ({ uid, ...clone(u) })));
+export const listWaitingParents = async (teamId) => delay(Object.entries(db.users)
+  .filter(([, u]) => u.role === "parent" && u.status === "pending" && (!teamId || u.teamId === teamId))
+  .map(([uid, u]) => ({ uid, teamId: u.teamId, email: u.email || "" })));
+export async function approveParent(uid) { db.users[uid].status = "approved"; delete db.users[uid].email; }
+export async function rejectParent(uid) { delete db.users[uid]; }
+export const listInvites = async (teamId) => delay(Object.entries(db.invites)
+  .filter(([, i]) => !teamId || i.teamId === teamId).map(([email, i]) => ({ email, teamId: i.teamId })));
+export async function addInvite(email, teamId) {
+  const e = email.trim().toLowerCase();
+  if (db.invites[e]) throw new Error("That email is already on the list.");
+  db.invites[e] = { teamId };
+}
+export async function removeInvite(email) { delete db.invites[email]; }
+export const listUsers = async () => delay(Object.entries(db.users).map(([uid, u]) => ({ uid, ...clone(u) })));
+
+export const listTeams = async () => delay(Object.entries(db.teams).map(([id, t]) => ({ id, ...clone(t) })));
+export async function createTeam({ name, year }) { db.teams["t" + nextId++] = { name, year }; }
+export async function setTeamRetired(id, retired) {
+  db.teams[id].retired = !!retired;
+  if (retired) for (const [e, i] of Object.entries(db.invites)) if (i.teamId === id) delete db.invites[e];
+}
+export async function copyTeam(fromId, { name, year, plan, weeks, moveMe }) {
+  const id = "t" + nextId++, from = db.teams[fromId];
+  db.teams[id] = { name, year, copiedFrom: fromId, createdBy: current };
+  if (plan && db.plans[fromId]) db.plans[id] = clone(db.plans[fromId]);
+  if (weeks && db.weeks[fromId]) {
+    const shift = 364 * Math.max(0, year - from.year);
+    db.weeks[id] = Object.fromEntries(Object.values(db.weeks[fromId]).map((w) => ["w" + nextId++, { ...clone(w), weekOf: addDays(w.weekOf, shift) }]));
+  }
+  if (moveMe) db.users[current].teamId = id;
+  return id;
+}
+export async function changeTeam(teamId, { rejoin = false } = {}) {
+  Object.assign(db.users[current], rejoin ? { teamId, status: "pending", email: emailOf(current) } : { teamId });
+}
+export async function deleteTeam(id) {
+  delete db.teams[id]; delete db.plans[id]; delete db.weeks[id];
+  for (const [e, i] of Object.entries(db.invites)) if (i.teamId === id) delete db.invites[e];
+}
+
+export const getPlan = async (teamId) => delay(db.plans[teamId] ? clone(db.plans[teamId]) : null);
+export async function savePlan(teamId, data) { db.plans[teamId] = clone(data); }
+export const listWeeks = async (teamId) => delay(Object.entries(db.weeks[teamId] || {}).map(([id, w]) => ({ id, ...clone(w) })));
+export async function saveWeek(teamId, id, data) { (db.weeks[teamId] ||= {})[id || "w" + nextId++] = clone(data); }
+export async function deleteWeek(teamId, id) { delete db.weeks[teamId][id]; }
+
+export const listVideos = async () => delay(Object.entries(db.videos).map(([id, v]) => ({ id, ...clone(v) })));
+export async function saveVideo(id, data) {
+  if (id) Object.assign(db.videos[id], data);
+  else db.videos["v" + nextId++] = { ...clone(data), good: 0, ok: 0, notUseful: 0 };
+}
+export async function deleteVideo(id) { delete db.videos[id]; }
+export const getMyRatings = async () => delay(clone(db.myRatings[current] || {}));
+export async function rateVideo(videoId, newValue, oldValue) {
+  const v = db.videos[videoId];
+  if (oldValue) v[oldValue] = Math.max(0, (v[oldValue] || 0) - 1);
+  if (newValue) v[newValue] = (v[newValue] || 0) + 1;
+  const mine = (db.myRatings[current] ||= {});
+  if (newValue) mine[videoId] = newValue; else delete mine[videoId];
+}
