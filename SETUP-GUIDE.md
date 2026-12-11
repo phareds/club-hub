@@ -221,13 +221,15 @@ Everyone sees the change straight away (they may need to reopen the page).
 
 - **Quick start** asks a team's age group and level, then fills in a starter season plan, formations and set pieces. For the weekly focus, the coach picks how many weeks (1 to 10, 4 to start), how many training sessions a week (1 to 3), and either "Let the Club Hub decide" or their own choice: a main skill and an "also work on" skill (like fitness or teamwork) for week 1 training 1, week 1 training 2, and so on. Coaches can drag the weeks into a different order, or use the arrows on each week. Coming back later adds the next weeks after the team's last post. U7 to U9 play 7v7, U10 to U12 play 9v9, and U13 and up play 11v11.
 - **Plan more weeks** on a team page opens the quick start for that team. **+ Add a week** adds one week at a time: picking a skill for a session fills in a club idea, and **+ Another session** adds a third.
-- **Plan with AI** lets a coach describe the weeks in their own words, like "two sessions a week, the first 3 weeks on fitness, passing and moving, and ball mastery". The site adds the team's age group, level and match format, and asks for the plan in the club's Play, Practice, Play format, in a fixed layout the site can read. The coach checks the plan before any of it is added.
+- **Drills and session plans** is the coaches' shared library. Any coach can add a drill or a session plan, and every coach can see them all. Only the coach who added an item, or you, can change or remove it. When a coach writes a week, **Use a drill or session plan** fills in a session from the library. **Club ideas** shows the club's starter ideas for a level, and a coach can copy one into the library to change it.
+- **Season plan templates:** in the season plan editor, a coach can tick **Share this season plan as a template for {year}**. Other coaches then see it under **Coach > Season plan templates**, and at the top of their own season plan editor, and can use it as a starting point. Copying fills in their editor only: nothing is saved until they check it and tap **Save**, and their copy isn't shared unless they tick the box themselves.
+- **Plan the season with AI** sits in the season plan editor. The coach says how many weeks and anything they want, and the AI writes the general message, goals, tips for parents and a week-by-week outline. Week-to-week sessions are planned by the coaches themselves, with the library to help.
   - With **Club AI** (Part 14): the club pays, and coaches need no key.
   - With their own Claude, ChatGPT or Gemini key, added in **AI settings**: the key stays in that coach's browser only. It's never saved in the club's database. Each request goes straight from the coach's browser to that AI company and is billed to the coach's own account.
-  - Without a key: the coach copies the request into any AI chat, then pastes the reply back.
-  - The coach can drag the AI's weeks into a different order before adding them.
+- **All levels:** everywhere a level is chosen (Quick start, AI prompts, club ideas, videos), **All levels** is a choice too. It's for a team of mixed abilities, or a video that suits everyone. On the Skills page, an All levels video shows under every level.
+- **Skills:** the videos are sorted into ball mastery, dribbling, first touch, passing, shooting, defending, goalkeeping, fitness and agility, fun games, patterns of play, formation and structure, and **Mindset** (confidence, focus, effort and handling mistakes).
+- **Add a YouTube playlist** (Skills page, coaches only): paste a playlist link and the site lists its videos, with each video's YouTube title as its name. With Club AI or their own key, **Choose skills and levels with AI** suggests a skill and level for each video. The coach can change any choice, untick videos they don't want, and nothing is added until they tap **Add**. Videos already in the library are marked and skipped. It uses the Club AI helper to read the playlist, so it needs Part 14 set up. Without a YouTube key it gets the 15 newest videos in the playlist; Part 14e adds the key that gets them all (up to 200).
 - **AI prompts** has ready-made prompts that coaches copy into their own AI assistant. With Club AI or their own key, **Ask** gets the answer on the page.
-- **AI help on the planning pages:** with Club AI or their own key, coaches see AI buttons in the season plan editor (the general message, and the text for every role in a formation) and in the week form (a session's plan). What the AI writes goes into the boxes for the coach to check and change before they save.
 - **AI settings** is where a coach picks Club AI or their own key. Parents never see the AI features.
 
 **Skills library video:** on **Skills**, tap **+ Add a video** (or **Edit** on a video), fill it in and tap **Save**. Any approved coach can edit or delete library videos.
@@ -317,7 +319,7 @@ I removed the hidden location and camera details from the copies, so the files d
 
 **To change the Club Development Philosophy (the "Our way" page):** edit `docs/js/philosophy.js` on GitHub (Part 12). Each area has a title, a short explanation and a list of what coaches look for. Keep the quote marks and commas as they are.
 
-**To change the Quick start content** (starter formations, set pieces, weekly themes, the "also work on" skills and AI prompts): edit `docs/js/starter.js` the same way. The request that Plan with AI sends is in `docs/js/ai.js`.
+**To change the Quick start content** (starter formations, set pieces, weekly themes, the "also work on" skills and AI prompts): edit `docs/js/starter.js` the same way. The request that Plan the season with AI sends is in `docs/js/app.js` (search for `season`), and the AI connections are in `docs/js/ai.js`.
 
 ---
 
@@ -359,6 +361,18 @@ The key never goes in the website, because anyone signed in could read it there.
 3. Choose the daily limits: 15 a day for each coach and 150 for the club are good starting points. The helper never allows more than 50 for a coach or 400 for the club.
 4. Tick **Switch Club AI on for coaches** and tap **Save**, then **Check the helper**.
 
+### 14e (optional). Get every video from a YouTube playlist
+
+Without this, **Add a YouTube playlist** gets the 15 newest videos in a playlist. A free YouTube key lets the helper get up to 200. It costs nothing, and the key can only read public YouTube information.
+
+1. Go to console.cloud.google.com and sign in. At the top, pick the project `lusc-club-hub` (the Firebase project).
+2. In the search bar, type **YouTube Data API v3**, open it and tap **Enable**.
+3. Open **Credentials**, tap **+ Create credentials**, then **API key**. Copy the key.
+4. Tap the key's name to edit it. Under **API restrictions**, pick **Restrict key** and tick only **YouTube Data API v3**. Tap **Save**.
+5. In Cloudflare, open the `lusc-club-ai` worker, then **Settings**, then **Runtime variables and secrets**, and tap **+ Add variable**. **Key:** `YOUTUBE_API_KEY`. **Value:** paste the key. Tick **Secret**, then tap **Add 1 variable and deploy**.
+
+The playlist feature works whether Club AI is switched on or off, and reading a playlist doesn't count towards the AI limits.
+
 **To switch it off:** untick the box on the Admin page and tap **Save**. **To change the key:** make a new key, replace the `ANTHROPIC_API_KEY` secret in Cloudflare, then delete the old key in the Anthropic console.
 
 ---
@@ -391,6 +405,8 @@ The key never goes in the website, because anyone signed in could read it there.
 - Pre-approved emails, and the team each one is for. Each is deleted when that family first signs in and joins, or when a coach or you remove it, or when you delete that team.
 - Teams: team name, year, whether it's retired, and, for a team copied into a new season, which team it came from and the account that copied it.
 - Each team's season plan (formations, player areas, set pieces and videos) and weekly posts. Coaches' names aren't saved with them.
+- The coaches' drills and session plans library: each item's text and the sign-in ID of the coach who added it, so only they (or you) can change it.
+- Whether a season plan is shared as a template for its year.
 - The skills video list, each person's own video ratings (so they can change their mind), and a running count of Good / OK / Not useful on each video.
 - Nothing about children: no names, ages, photos or contact details. Approved parents' names and emails aren't stored, so the Admin page shows parent counts per team, not a list.
 
@@ -398,7 +414,7 @@ The key never goes in the website, because anyone signed in could read it there.
 
 **Club AI settings (in the club's database):** whether Club AI is on, the helper's address and the daily limits. Only you can change them. The club's key is never stored here.
 
-**In the Club AI helper on Cloudflare (if you set it up):** the club's Anthropic key, as a secret only you can replace, and a count of each coach's requests for today and yesterday, by their sign-in ID. The counts delete themselves after two days.
+**In the Club AI helper on Cloudflare (if you set it up):** the club's Anthropic key, as a secret only you can replace, and a count of each coach's requests for today and yesterday, by their sign-in ID. The counts delete themselves after two days. If you add a YouTube key (Part 14e), it's kept there as a secret too. When a coach adds a playlist, the helper passes only the playlist's video IDs and titles back to that coach. It keeps nothing.
 
 **Kept by Google's Firebase sign-in service (not in the club database):** each signed-in person's email address, the name and photo on their Google or Microsoft account, and when they last signed in. You can see this list in Firebase console > Authentication > Users. Firebase needs it to let people sign in.
 
@@ -412,5 +428,5 @@ The key never goes in the website, because anyone signed in could read it there.
 - There's no history of content changes, so a deleted plan or post can't be brought back.
 - A coach can be on several teams, and each team can have up to 5 coaches. The site checks the limit of 5 when you approve a coach; the database rules don't count coaches.
 - Video links open on YouTube, Facebook or Instagram. YouTube videos also play inside the site.
-- With their own Claude key, Plan with AI loads Anthropic's code library from esm.sh when a coach first asks the AI. If that service is down, the copy and paste option still works. Anyone who can use a coach's computer could use a key saved in that browser, so coaches should only save a key on their own device.
+- With their own Claude key, the AI features load Anthropic's code library from esm.sh when a coach first asks the AI. If that service is down, the copy and paste option still works. Anyone who can use a coach's computer could use a key saved in that browser, so coaches should only save a key on their own device.
 - A technically minded member could nudge a video's rating count by one at a time without a matching rating. That's fine for a club site.

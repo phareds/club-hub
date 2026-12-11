@@ -36,7 +36,7 @@ service cloud.firestore {
     function myEmail() { return request.auth.token.email.lower(); }
     function emailOk() { return request.auth.token.email_verified == true; }
     function inviteFor(e) { return get(/databases/$(database)/documents/invites/$(e)).data; }
-    function skills() { return ['ballMastery','dribbling','firstTouch','passing','shooting','defending','goalkeeping','fitness','fun','patterns','formation']; }
+    function skills() { return ['ballMastery','dribbling','firstTouch','passing','shooting','defending','goalkeeping','fitness','fun','patterns','formation','mindset']; }
 
     // ---------- first-time set-up: the first person to claim admin ----------
     match /config/setup {
@@ -177,8 +177,10 @@ service cloud.firestore {
     }
 
     function validPlan(d) {
-      return d.keys().hasOnly(['message', 'goals', 'parentTips', 'format', 'formations', 'setPlays', 'videos', 'updatedAt'])
+      return d.keys().hasOnly(['message', 'goals', 'parentTips', 'outline', 'template', 'format', 'formations', 'setPlays', 'videos', 'updatedAt'])
         && d.updatedAt == request.time
+        && d.get('template', false) is bool
+        && shortText(d.get('outline', ''), 4000)
         && shortText(d.get('message', ''), 4000)
         && shortText(d.get('goals', ''), 4000)
         && shortText(d.get('parentTips', ''), 4000)
@@ -206,7 +208,7 @@ service cloud.firestore {
           && d.title is string && d.title.size() > 0 && d.title.size() <= 120
           && d.url is string && d.url.size() <= 500 && d.url.matches('https://.+')
           && d.skill in skills()
-          && d.level in ['beginner', 'intermediate', 'advanced']
+          && d.level in ['beginner', 'intermediate', 'advanced', 'all']
           && shortText(d.get('description', ''), 500);
       }
       allow read: if isMember();
@@ -239,6 +241,36 @@ service cloud.firestore {
         && voteBefore() != voteAfter()
         && step('good') == want('good') && step('ok') == want('ok') && step('notUseful') == want('notUseful');
       allow delete: if isAdmin() || isApprovedCoach();
+    }
+
+    // ---------- drills and session plans, shared by the club's coaches ----------
+    // Approved coaches and the administrator read them and add their own. Only the coach who added one,
+    // or the administrator, changes or deletes it. Parents and people still waiting can't see them.
+    match /library/{itemId} {
+      function validItem(d) {
+        return d.keys().hasOnly(['kind', 'title', 'skill', 'ages', 'minutes', 'setup', 'steps', 'points', 'link', 'createdBy', 'createdAt', 'updatedAt'])
+          && d.kind in ['drill', 'plan']
+          && d.title is string && d.title.size() > 0 && d.title.size() <= 80
+          && d.skill in skills()
+          && d.get('ages', []) is list && d.get('ages', []).size() <= 12
+          && d.get('ages', []).hasOnly(['U7', 'U8', 'U9', 'U10', 'U11', 'U12', 'U13', 'U14', 'U15', 'U16', 'U17', 'U18'])
+          && d.get('minutes', 0) is int && d.get('minutes', 0) >= 0 && d.get('minutes', 0) <= 120
+          && shortText(d.get('setup', ''), 1500) && shortText(d.get('steps', ''), 3000) && shortText(d.get('points', ''), 1500)
+          && d.get('link', '') is string && d.get('link', '').size() <= 500
+          && (d.get('link', '') == '' || d.get('link', '').matches('https://.+'))
+          && d.createdBy is string
+          && d.updatedAt == request.time;
+      }
+      function coachOrAdmin() { return isAdmin() || isApprovedCoach(); }
+      allow read: if coachOrAdmin();
+      allow create: if coachOrAdmin() && validItem(request.resource.data)
+        && request.resource.data.createdBy == request.auth.uid
+        && request.resource.data.createdAt == request.time;
+      allow update: if (isAdmin() || (isApprovedCoach() && resource.data.createdBy == request.auth.uid))
+        && validItem(request.resource.data)
+        && request.resource.data.createdBy == resource.data.createdBy
+        && request.resource.data.createdAt == resource.data.createdAt;
+      allow delete: if isAdmin() || (isApprovedCoach() && resource.data.createdBy == request.auth.uid);
     }
 
     // ---------- pre-approved family emails: the document's name is the email, in lower case ----------
