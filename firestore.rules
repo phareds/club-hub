@@ -12,13 +12,17 @@ service cloud.firestore {
     function isAdmin() { return hasProfile() && me().role == 'admin'; }
     function isApprovedCoach() { return isMember() && me().role == 'coach'; }
     function teamAfter(t) { return getAfter(/databases/$(database)/documents/teams/$(t)).data; }
-    // A coach getting next season's team ready: they copied it from their current team.
+    // Every team a person coaches: their home team (teamId) plus any others (teamIds). A team has up to 5 coaches;
+    // the administrator approves each coach onto a team.
+    function teamsOf(d) { return d.get('teamIds', []).concat([d.get('teamId', '')]); }
+    function myTeams() { return teamsOf(me()); }
+    // A coach getting next season's team ready: they copied it from one of their teams.
     function preparing(teamId) {
       return isApprovedCoach() && existsAfter(/databases/$(database)/documents/teams/$(teamId))
         && teamAfter(teamId).get('createdBy', '') == request.auth.uid
-        && teamAfter(teamId).get('copiedFrom', '') == me().teamId;
+        && teamAfter(teamId).get('copiedFrom', '') in myTeams();
     }
-    function canEditTeam(teamId) { return isAdmin() || (isApprovedCoach() && me().teamId == teamId) || preparing(teamId); }
+    function canEditTeam(teamId) { return isAdmin() || (isApprovedCoach() && teamId in myTeams()) || preparing(teamId); }
     function validName(n) { return n is string && n.size() > 0 && n.size() <= 60; }
     function shortText(t, max) { return t is string && t.size() <= max; }
     function teamExists(t) { return t is string && t.size() > 0 && exists(/databases/$(database)/documents/teams/$(t)); }
@@ -32,7 +36,7 @@ service cloud.firestore {
     function myEmail() { return request.auth.token.email.lower(); }
     function emailOk() { return request.auth.token.email_verified == true; }
     function inviteFor(e) { return get(/databases/$(database)/documents/invites/$(e)).data; }
-    function skills() { return ['ballMastery','dribbling','firstTouch','passing','shooting','defending','goalkeeping','fitness','fun']; }
+    function skills() { return ['ballMastery','dribbling','firstTouch','passing','shooting','defending','goalkeeping','fitness','fun','patterns','formation']; }
 
     // ---------- first-time set-up: the first person to claim admin ----------
     match /config/setup {
@@ -44,10 +48,25 @@ service cloud.firestore {
       allow update, delete: if false;
     }
 
+    // ---------- Club AI: the administrator's switch and daily limits (the key itself is never stored here) ----------
+    match /config/ai {
+      allow read: if isMember() && (isAdmin() || me().role == 'coach');
+      allow create, update: if isAdmin()
+        && request.resource.data.keys().hasOnly(['enabled', 'url', 'perCoach', 'perDay', 'updatedAt'])
+        && request.resource.data.enabled is bool
+        && request.resource.data.url is string && request.resource.data.url.size() <= 200
+        && (request.resource.data.url == '' || request.resource.data.url.matches('https://[A-Za-z0-9-]+[.][A-Za-z0-9-]+[.]workers[.]dev/?'))
+        && request.resource.data.perCoach is int && request.resource.data.perCoach >= 1 && request.resource.data.perCoach <= 50
+        && request.resource.data.perDay is int && request.resource.data.perDay >= 1 && request.resource.data.perDay <= 400
+        && request.resource.data.updatedAt == request.time;
+      allow delete: if isAdmin();
+    }
+
     // ---------- people: role + team only (+ coach's name; a waiting parent's email until approved) ----------
     match /users/{uid} {
-      allow read: if signedIn() && (request.auth.uid == uid || isAdmin() || resource.data.role in ['coach', 'admin']
-        || (isApprovedCoach() && resource.data.role == 'parent' && resource.data.teamId == me().teamId));
+      // Coaches' names are shown to club members only. Someone who has only signed in, or is still waiting, sees no one else.
+      allow read: if signedIn() && (request.auth.uid == uid || isAdmin() || (isMember() && resource.data.role in ['coach', 'admin'])
+        || (isApprovedCoach() && resource.data.role == 'parent' && resource.data.teamId in myTeams()));
 
       allow create: if signedIn() && request.auth.uid == uid
         && request.resource.data.keys().hasOnly(['role', 'status', 'teamId', 'name', 'email', 'createdAt'])
@@ -90,14 +109,26 @@ service cloud.firestore {
         || (signedIn() && request.auth.uid == uid && resource.data.role in ['parent', 'coach'] && resource.data.status == 'approved'
             && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['teamId'])
             && isCopyOf(request.resource.data.teamId, resource.data.teamId))
+        // an approved coach picks which of their teams shows first, stops coaching a team, moves one of their
+        // teams across to next season's copy, or asks to coach another team (the administrator approves it)
+        || (signedIn() && request.auth.uid == uid && resource.data.role == 'coach' && resource.data.status == 'approved'
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['teamId', 'teamIds', 'pendingTeamIds'])
+            && request.resource.data.teamId is string
+            && request.resource.data.get('teamIds', []) is list && request.resource.data.get('teamIds', []).size() <= 12
+            && request.resource.data.get('pendingTeamIds', []) is list && request.resource.data.get('pendingTeamIds', []).size() <= 5
+            && request.resource.data.get('teamIds', []).hasOnly(teamsOf(resource.data).concat([request.resource.data.teamId]))
+            && (request.resource.data.teamId in teamsOf(resource.data)
+              || (existsAfter(/databases/$(database)/documents/teams/$(request.resource.data.teamId))
+                && teamAfter(request.resource.data.teamId).get('copiedFrom', '') in teamsOf(resource.data)
+                && teamAfter(request.resource.data.teamId).get('retired', false) == false)))
         // a team's coach approves a waiting parent of their team; the stored email is removed
-        || (isApprovedCoach() && resource.data.role == 'parent' && resource.data.teamId == me().teamId
+        || (isApprovedCoach() && resource.data.role == 'parent' && resource.data.teamId in myTeams()
             && resource.data.status == 'pending' && request.resource.data.status == 'approved'
             && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'email'])
             && !('email' in request.resource.data));
 
       allow delete: if isAdmin() || (signedIn() && request.auth.uid == uid && resource.data.role != 'admin')
-        || (isApprovedCoach() && resource.data.role == 'parent' && resource.data.teamId == me().teamId);
+        || (isApprovedCoach() && resource.data.role == 'parent' && resource.data.teamId in myTeams());
     }
 
     // ---------- teams, divided by year ----------
@@ -112,11 +143,11 @@ service cloud.firestore {
           && (!('copiedFrom' in d) || teamExists(d.copiedFrom));
       }
       allow create: if (isAdmin() && validTeam(request.resource.data))
-        // an approved coach copies their own team into a new season
+        // an approved coach copies one of their teams into a new season
         || (isApprovedCoach() && validTeam(request.resource.data)
-            && request.resource.data.get('copiedFrom', '') == me().teamId
+            && request.resource.data.get('copiedFrom', '') in myTeams()
             && request.resource.data.get('createdBy', '') == request.auth.uid
-            && request.resource.data.year >= get(/databases/$(database)/documents/teams/$(me().teamId)).data.year);
+            && request.resource.data.year >= get(/databases/$(database)/documents/teams/$(request.resource.data.copiedFrom)).data.year);
       // the admin renames teams and retires them (a retired team stays readable but takes no new people)
       allow update: if isAdmin()
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name', 'year', 'retired'])
@@ -157,13 +188,15 @@ service cloud.firestore {
         && d.get('videos', []) is list && d.get('videos', []).size() <= 10;
     }
     function validWeek(d) {
-      return d.keys().hasOnly(['weekOf', 'title', 'skill', 'notes', 'links', 'updatedAt'])
+      return d.keys().hasOnly(['weekOf', 'title', 'skill', 'sessions', 'notes', 'links', 'updatedAt'])
         && d.updatedAt == request.time
         && d.weekOf is string && d.weekOf.matches('[0-9]{4}-[0-9]{2}-[0-9]{2}')
         && d.title is string && d.title.size() > 0 && d.title.size() <= 80
         && (d.get('skill', '') == '' || d.get('skill', '') in skills())
         && shortText(d.get('notes', ''), 3000)
-        && d.get('links', []) is list && d.get('links', []).size() <= 12;
+        && d.get('links', []) is list && d.get('links', []).size() <= 12
+        // up to three training sessions in the week, each with its own focus
+        && d.get('sessions', []) is list && d.get('sessions', []).size() <= 3;
     }
 
     // ---------- skills library (club members read; approved coaches and the admin add and edit) ----------
@@ -184,7 +217,8 @@ service cloud.firestore {
       allow delete: if isAdmin() || isApprovedCoach();
     }
 
-    // Rating counts for each video.
+    // Rating counts for each video. Each person has one vote per video: a count can only change together with
+    // that person's own record of their vote, and only by the difference between their old and new vote.
     match /videoStats/{videoId} {
       function n(d, f) { return d.get(f, 0); }
       function ok(d) {
@@ -192,23 +226,24 @@ service cloud.firestore {
           && n(d, 'good') is int && n(d, 'ok') is int && n(d, 'notUseful') is int
           && n(d, 'good') >= 0 && n(d, 'ok') >= 0 && n(d, 'notUseful') >= 0;
       }
-      // Each change moves each count up or down by one at most.
       function step(f) {
         return n(request.resource.data, f) - (resource == null ? 0 : n(resource.data, f));
       }
-      function oneStep() {
-        return step('good') >= -1 && step('good') <= 1
-          && step('ok') >= -1 && step('ok') <= 1
-          && step('notUseful') >= -1 && step('notUseful') <= 1;
-      }
+      function mineRef() { return /databases/$(database)/documents/myRatings/$(request.auth.uid); }
+      function voteBefore() { return exists(mineRef()) ? get(mineRef()).data.get(videoId, '') : ''; }
+      function voteAfter() { return existsAfter(mineRef()) ? getAfter(mineRef()).data.get(videoId, '') : ''; }
+      function want(f) { return (voteAfter() == f ? 1 : 0) - (voteBefore() == f ? 1 : 0); }
       allow read: if isMember();
-      allow create, update: if isMember() && ok(request.resource.data) && oneStep();
+      allow create, update: if isMember() && ok(request.resource.data)
+        && existsAfter(mineRef()) && getAfter(mineRef()).data.get('last', '') == videoId
+        && voteBefore() != voteAfter()
+        && step('good') == want('good') && step('ok') == want('ok') && step('notUseful') == want('notUseful');
       allow delete: if isAdmin() || isApprovedCoach();
     }
 
     // ---------- pre-approved family emails: the document's name is the email, in lower case ----------
     match /invites/{email} {
-      function canManage(teamId) { return isAdmin() || (isApprovedCoach() && me().teamId == teamId); }
+      function canManage(teamId) { return isAdmin() || (isApprovedCoach() && teamId in myTeams()); }
       allow get: if (signedIn() && emailOk() && myEmail() == email) || canManage(resource.data.teamId);
       allow list: if canManage(resource.data.teamId);
       allow create: if canManage(request.resource.data.teamId)
@@ -222,9 +257,25 @@ service cloud.firestore {
     }
 
     // ---------- each person's own ratings (so they can change their mind) ----------
+    // One vote changes at a time, named in 'last', and the video's counts change in the same save.
     match /myRatings/{uid} {
-      allow read, write: if isMember() && request.auth.uid == uid;
-      allow delete: if signedIn() && request.auth.uid == uid;
+      function vote(v) { return v in ['good', 'ok', 'notUseful']; }
+      function oneVote(d, changed) {
+        return d.last is string && d.last.size() > 0 && d.last.size() <= 100
+          && changed.hasOnly([d.last, 'last'])
+          && (!(d.last in d) || vote(d[d.last]))
+          && statsChanged(d.last);
+      }
+      function statsRef(v) { return /databases/$(database)/documents/videoStats/$(v); }
+      function statsChanged(v) { return existsAfter(statsRef(v)) && (!exists(statsRef(v)) || getAfter(statsRef(v)).data != get(statsRef(v)).data); }
+      allow read: if isMember() && request.auth.uid == uid;
+      allow create: if isMember() && request.auth.uid == uid
+        && oneVote(request.resource.data, request.resource.data.keys().toSet());
+      allow update: if isMember() && request.auth.uid == uid
+        && oneVote(request.resource.data, request.resource.data.diff(resource.data).affectedKeys());
+      // only when the person leaves the club, in the same save as removing their profile
+      allow delete: if isAdmin() || (signedIn() && request.auth.uid == uid
+        && !existsAfter(/databases/$(database)/documents/users/$(uid)));
     }
   }
 }

@@ -140,7 +140,7 @@ The first person to sign in to a brand-new site can claim the administrator role
 
 1. Open your website's address in a browser.
 2. Click **Sign in with Google** and choose your account.
-3. You'll see a **First-time set-up** card. Type your name as parents should see it (for example "Coach Cuong") and click **Make me the administrator**.
+3. You'll see a **First-time set-up** card. Type your name as parents should see it (for example "Coach Sam") and click **Make me the administrator**.
 4. The **Admin** page opens. Under **Teams**, add each team: type the name (for example `U10 Lions`), check the year, click **Add team**.
 5. At the top of the Admin page, under **Your own team**, pick your team and click **Save**.
 
@@ -153,6 +153,15 @@ Send everyone the website's address. On a phone they can use **Share > Add to Ho
 - **Parents:** sign in, choose **Parent / carer**, pick their team, tap **Join team**. They then wait until their team's coach or you let them in. The waiting page shows the email they signed in with, so they can tell their coach.
 - **Coaches:** sign in, choose **Coach**, pick their team and type their name. They then wait for you.
 - **You:** open **Admin**. Under **Coaches waiting for approval**, tap **Approve** (or **Reject**).
+
+### Coaches on more than one team
+
+A coach can coach several teams, and each team can have up to 5 coaches.
+
+- **A coach asks:** on the **Me** page, under **Coach another team**, they pick a team and tap **Ask to join**. Each team shows how many coaches it has, and full teams can't be picked.
+- **You approve:** the request shows on **Admin** under **Coaches asking to join another team**. Tap **Approve** or **Decline**.
+- **You set it directly:** in **Admin** > **Coaches**, tap **Teams** next to a coach and tick every team they coach.
+- A coach on several teams sees a row of team buttons on their home page to switch between them. On **Me** they can pick their **home** team (the one that opens first) or **Stop coaching** a team.
 
 ### Letting families in
 
@@ -206,7 +215,20 @@ Approved coaches see **Edit** and **+ Add** buttons for their own team. The admi
 
 Everyone sees the change straight away (they may need to reopen the page).
 
-**Weekly post:** on **My team**, tap **+ Add a week** (or **Edit** on a week), fill it in and tap **Save**.
+**Weekly post:** on **My team**, tap **+ Add a week** (or **Edit** on a week), fill it in and tap **Save**. Each week has a box for each training session (most teams train twice a week), so each session can have its own focus and skill. Leave a session empty if you don't need it.
+
+**Getting started quickly:** the **Coach** button opens the coaches' corner.
+
+- **Quick start** asks a team's age group and level, then fills in a starter season plan, formations and set pieces. For the weekly focus, the coach picks how many weeks (1 to 10, 4 to start), how many training sessions a week (1 to 3), and either "Let the Club Hub decide" or their own choice: a main skill and an "also work on" skill (like fitness or teamwork) for week 1 training 1, week 1 training 2, and so on. Coaches can drag the weeks into a different order, or use the arrows on each week. Coming back later adds the next weeks after the team's last post. U7 to U9 play 7v7, U10 to U12 play 9v9, and U13 and up play 11v11.
+- **Plan more weeks** on a team page opens the quick start for that team. **+ Add a week** adds one week at a time: picking a skill for a session fills in a club idea, and **+ Another session** adds a third.
+- **Plan with AI** lets a coach describe the weeks in their own words, like "two sessions a week, the first 3 weeks on fitness, passing and moving, and ball mastery". The site adds the team's age group, level and match format, and asks for the plan in the club's Play, Practice, Play format, in a fixed layout the site can read. The coach checks the plan before any of it is added.
+  - With **Club AI** (Part 14): the club pays, and coaches need no key.
+  - With their own Claude, ChatGPT or Gemini key, added in **AI settings**: the key stays in that coach's browser only. It's never saved in the club's database. Each request goes straight from the coach's browser to that AI company and is billed to the coach's own account.
+  - Without a key: the coach copies the request into any AI chat, then pastes the reply back.
+  - The coach can drag the AI's weeks into a different order before adding them.
+- **AI prompts** has ready-made prompts that coaches copy into their own AI assistant. With Club AI or their own key, **Ask** gets the answer on the page.
+- **AI help on the planning pages:** with Club AI or their own key, coaches see AI buttons in the season plan editor (the general message, and the text for every role in a formation) and in the week form (a session's plan). What the AI writes goes into the boxes for the coach to check and change before they save.
+- **AI settings** is where a coach picks Club AI or their own key. Parents never see the AI features.
 
 **Skills library video:** on **Skills**, tap **+ Add a video** (or **Edit** on a video), fill it in and tap **Save**. Any approved coach can edit or delete library videos.
 
@@ -293,6 +315,52 @@ I removed the hidden location and camera details from the copies, so the files d
 
 **To change the big words on the front page:** edit the `HERO_HEADLINE` line in `docs/js/config.js` (Part 12). The part after the first full stop shows in red.
 
+**To change the Club Development Philosophy (the "Our way" page):** edit `docs/js/philosophy.js` on GitHub (Part 12). Each area has a title, a short explanation and a list of what coaches look for. Keep the quote marks and commas as they are.
+
+**To change the Quick start content** (starter formations, set pieces, weekly themes, the "also work on" skills and AI prompts): edit `docs/js/starter.js` the same way. The request that Plan with AI sends is in `docs/js/ai.js`.
+
+---
+
+## Part 14 (optional). Club AI: one key for the whole app
+
+This lets every approved coach use AI on the site without a key of their own. The club's key is used across the entire app, and every request is billed to the account that owns it. Parents can't use it.
+
+The key never goes in the website, because anyone signed in could read it there. Instead it goes in a small free helper on Cloudflare. The helper checks each request comes from the club's website and an approved coach or administrator, counts requests, stops at the daily limits you set, and only then asks Claude.
+
+**What you need:** about 20 minutes, a free Cloudflare account, and an Anthropic account with some credit.
+
+### 14a. Make the key, with a spending limit
+
+1. Go to console.anthropic.com and sign in.
+2. Open **Settings**, then **Limits**, and set a **monthly spend limit** you're comfortable with, such as $20. This caps the cost even if something goes wrong.
+3. Open **API keys** and tap **Create key**. Name it `LUSC Club Hub`.
+4. Copy the key. You'll paste it into Cloudflare in step 14c. Don't paste it anywhere else, including the website or a chat.
+
+### 14b. Create the helper on Cloudflare
+
+1. Go to dash.cloudflare.com and sign up (free). Confirm your email.
+2. In the menu, open **Storage & databases**, then **KV**, and tap **Create**. Name it `lusc-club-ai-usage`. This is where the daily counts go.
+3. In the menu, open **Compute (Workers)**, then **Workers & Pages**, and tap **Create**, then **Start with Hello World**. Name it `lusc-club-ai` and tap **Deploy**.
+4. Tap **Edit code**. Delete everything in the editor, then paste in all of `worker/club-ai-worker.js` from the site files. Tap **Deploy**.
+5. Go back to the worker and open the **Settings** tab. Under **Bindings**, tap **Add binding**, pick **KV namespace**, set the variable name to `USAGE`, choose `lusc-club-ai-usage`, and save.
+   If the **Add binding** list offers **Rate limiting**, add one too: variable name `BURST`, limit `4`, period `60` seconds. It stops anyone firing many requests in a few seconds. The helper still works without it.
+6. Copy the worker's address. It looks like `https://lusc-club-ai.your-name.workers.dev`.
+
+### 14c. Add the key to the helper
+
+1. On the worker, open the **Settings** tab. Under **Runtime variables and secrets**, tap **+ Add variable**.
+2. **Key:** `ANTHROPIC_API_KEY`. **Value:** paste the key from 14a. Tick the **Secret** box at the end of the Value line, so nobody can read the key back. Tap **Add 1 variable and deploy**.
+3. Open the worker's address in a browser. It should show `"ok":true`.
+
+### 14d. Switch it on in the website
+
+1. On the site, open **Admin**, then the **Club AI** card.
+2. Paste the worker's address into **Helper address**.
+3. Choose the daily limits: 15 a day for each coach and 150 for the club are good starting points. The helper never allows more than 50 for a coach or 400 for the club.
+4. Tick **Switch Club AI on for coaches** and tap **Save**, then **Check the helper**.
+
+**To switch it off:** untick the box on the Admin page and tap **Save**. **To change the key:** make a new key, replace the `ANTHROPIC_API_KEY` secret in Cloudflare, then delete the old key in the Anthropic console.
+
 ---
 
 ## Troubleshooting
@@ -326,6 +394,12 @@ I removed the hidden location and camera details from the copies, so the files d
 - The skills video list, each person's own video ratings (so they can change their mind), and a running count of Good / OK / Not useful on each video.
 - Nothing about children: no names, ages, photos or contact details. Approved parents' names and emails aren't stored, so the Admin page shows parent counts per team, not a list.
 
+**Kept only in a coach's own browser:** a coach's own Claude, ChatGPT or Gemini API key, if they add one in AI settings. It isn't sent to the club's database, and the coach can remove it in AI settings.
+
+**Club AI settings (in the club's database):** whether Club AI is on, the helper's address and the daily limits. Only you can change them. The club's key is never stored here.
+
+**In the Club AI helper on Cloudflare (if you set it up):** the club's Anthropic key, as a secret only you can replace, and a count of each coach's requests for today and yesterday, by their sign-in ID. The counts delete themselves after two days.
+
 **Kept by Google's Firebase sign-in service (not in the club database):** each signed-in person's email address, the name and photo on their Google or Microsoft account, and when they last signed in. You can see this list in Firebase console > Authentication > Users. Firebase needs it to let people sign in.
 
 **Who can do what:** only approved members (parents once their coach or you approve them, or straight away if pre-approved; coaches once you approve them) can read plans, weekly posts and videos. Approved coaches can change their own team's plan and weekly posts, add or edit library videos, and approve, turn down or pre-approve families for their own team. Approved coaches can also copy their own team into a new season. Only you (the admin) can add, retire or delete teams, edit any team, approve or remove coaches, and look after families on every team.
@@ -336,6 +410,7 @@ I removed the hidden location and camera details from the copies, so the files d
 - Once a family is approved, they can read every team's plan, not just their own. Only approve emails you recognise, and only approve coaches you know.
 - A waiting family's email is visible to their team's coach and to you until they're approved.
 - There's no history of content changes, so a deleted plan or post can't be brought back.
-- Each coach belongs to one team at a time. A coach getting next season's team ready can edit both until they move across.
+- A coach can be on several teams, and each team can have up to 5 coaches. The site checks the limit of 5 when you approve a coach; the database rules don't count coaches.
 - Video links open on YouTube, Facebook or Instagram. YouTube videos also play inside the site.
+- With their own Claude key, Plan with AI loads Anthropic's code library from esm.sh when a coach first asks the AI. If that service is down, the copy and paste option still works. Anyone who can use a coach's computer could use a key saved in that browser, so coaches should only save a key on their own device.
 - A technically minded member could nudge a video's rating count by one at a time without a matching rating. That's fine for a club site.
