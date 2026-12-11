@@ -115,5 +115,5 @@ export const LEARN_MORE = [
 // Which pillar a skill from the skills library belongs to (for links back from videos and weekly posts).
 export const PILLAR_OF_SKILL = {
   shooting: "shooting", passing: "passing", firstTouch: "passing", defending: "defending",
-  dribbling: "1v1", ballMastery: "1v1", fun: "game",
+  dribbling: "1v1", ballMastery: "1v1", fun: "game", patterns: "game", formation: "game",
 };

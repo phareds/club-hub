@@ -2,7 +2,7 @@
 import * as cfg from "./config.js";
 import {
   SKILLS, LEVELS, RATINGS, skillLabel, levelLabel, esc, escLines, safeUrl, platformOf,
-  PLATFORM_LABEL, youtubeId, todayStr, mondayOf, prettyDate, videoScore,
+  PLATFORM_LABEL, youtubeId, todayStr, mondayOf, prettyDate, videoScore, addDays,
 } from "./util.js";
 import {
   FORMATS, MAX_FORMATIONS, SET_PLAY_TYPES, setPlayType, parseFormation, positionsFor, setPlayPositions,
@@ -11,6 +11,8 @@ import {
   SET_PIECE_GROUPS, MAX_VARIATIONS, GROUPED_TYPES, mirrorXY, sideOf,
 } from "./pitch.js";
 import { AIM, PILLARS, AWARENESS, FOCUS_2026, HOW_WE_COACH, FOR_PARENTS, LEARN_MORE, PILLAR_OF_SKILL } from "./philosophy.js";
+import { PROVIDERS, PROVIDER_KEYS, aiSettings, activeProvider, keyFor, modelFor, setProvider, saveKey, forgetKey, forgetAll, setModel, checkKey, checkModel, keyHint, askAI, setClubAI, clubOn, clubLimit, chosenProvider, canAsk, aiName, clubUsage, HELPER_URL, askForPlan, readPlanReply, planToWeeks, copyablePrompt, AI_MAX_WEEKS } from "./ai.js";
+import { AGE_GROUPS, formatForAge, START_LEVELS, buildPlan, buildWeeks, WEEK_COUNT, WEEK_CHOICES, clubOrder, sessionIdea, SECONDARY, secondaryLabel, PROMPT_FOCUS, buildPrompts } from "./starter.js";
 
 const params = new URLSearchParams(location.search);
 const usePreview = params.has("preview") || String(cfg.firebaseConfig.apiKey || "").startsWith("PASTE");
@@ -18,7 +20,7 @@ const B = usePreview ? await import("./backend-preview.js") : await import("./ba
 
 // ---------------- state ----------------
 const S = {
-  spUI: {}, ready: false, user: null, profile: null, setup: null,
+  spUI: {}, startUI: null, promptUI: null, ready: false, user: null, profile: null, setup: null,
   teams: [], coaches: [], users: null, families: null, videos: null, myRatings: {},
   teamCache: {}, years: {}, filter: { skill: "", level: "", sort: "top" }, planUI: { teamId: null, fi: 0, cell: null, role: null },
 };
@@ -28,19 +30,22 @@ const dlg = document.getElementById("dlg");
 const isAdmin = () => S.profile?.role === "admin";
 const isApproved = () => S.profile?.status === "approved";
 const isCoach = () => isApproved() && (S.profile.role === "coach" || isAdmin());
-// Coaches look after families on their own team; the admin looks after every team.
-const familyTeam = () => (isAdmin() ? null : S.profile.teamId);
-const canApproveFamilies = () => isAdmin() || (isCoach() && !!teamById(S.profile.teamId));
-// A coach getting next season's team ready (they copied it from their current team) can edit it before moving across.
-const preparing = (teamId) => { const t = teamById(teamId); return !!t && S.profile?.role === "coach" && isApproved() && t.createdBy === S.user?.uid && t.copiedFrom === S.profile.teamId; };
-const canEditTeam = (teamId) => isAdmin() || (S.profile?.role === "coach" && isApproved() && S.profile.teamId === teamId) || preparing(teamId);
-const canCopyTeam = (teamId) => isAdmin() || (S.profile?.role === "coach" && isApproved() && S.profile.teamId === teamId);
+// A coach can be on several teams: their home team (teamId, shown first) plus others (teamIds). Up to 5 coaches per team.
+const MAX_COACHES = 5;
+const teamsOfUser = (u) => [...new Set([u?.teamId, ...(u?.teamIds || [])].filter(Boolean))];
+const myTeamIds = () => (S.profile?.role === "coach" && isApproved() ? teamsOfUser(S.profile).filter((id) => teamById(id)) : []);
+// Coaches look after families on their own teams; the admin looks after every team.
+const canApproveFamilies = () => isAdmin() || (isCoach() && myTeamIds().length > 0);
+// A coach getting next season's team ready (they copied it from one of their teams) can edit it before moving across.
+const preparing = (teamId) => { const t = teamById(teamId); return !!t && S.profile?.role === "coach" && isApproved() && t.createdBy === S.user?.uid && myTeamIds().includes(t.copiedFrom) && !myTeamIds().includes(teamId); };
+const canEditTeam = (teamId) => isAdmin() || myTeamIds().includes(teamId) || preparing(teamId);
+const canCopyTeam = (teamId) => isAdmin() || myTeamIds().includes(teamId);
 // Next season's copies of a team that are still open.
 const copiesOf = (teamId) => S.teams.filter((t) => t.copiedFrom === teamId && !t.retired);
 const canEditVideo = () => isCoach();
 const teamById = (id) => S.teams.find((t) => t.id === id);
 const teamName = (id) => { const t = teamById(id); return t ? `${t.name} (${t.year})` : "No team"; };
-const coachesOf = (teamId) => S.coaches.filter((c) => c.teamId === teamId && c.status === "approved");
+const coachesOf = (teamId) => S.coaches.filter((c) => c.status === "approved" && teamsOfUser(c).includes(teamId));
 const myName = () => S.profile?.name || "";
 
 // ---------------- small UI helpers ----------------
@@ -66,6 +71,7 @@ function confirmBox(message, okLabel = "Yes, remove") {
 const skillOptions = (sel, withNone) =>
   (withNone ? `<option value="">— none —</option>` : "") +
   SKILLS.map((s) => `<option value="${s.key}" ${s.key === sel ? "selected" : ""}>${esc(s.label)}</option>`).join("");
+const secondaryOptions = (sel) => `<option value="">— none —</option>` + SECONDARY.map((s) => `<option value="${s.key}" ${s.key === sel ? "selected" : ""}>${esc(s.label)}</option>`).join("");
 const levelOptions = (sel) => LEVELS.map((l) => `<option value="${l.key}" ${l.key === sel ? "selected" : ""}>${esc(l.label)}</option>`).join("");
 // Team pickers leave out retired teams (apart from the one already chosen).
 function teamOptions(sel) {
@@ -75,6 +81,22 @@ function teamOptions(sel) {
     open.filter((t) => t.year === y).sort((a, b) => a.name.localeCompare(b.name))
       .map((t) => `<option value="${esc(t.id)}" ${t.id === sel ? "selected" : ""}>${esc(t.name)}</option>`).join("") +
     `</optgroup>`).join("");
+}
+
+// Team picker for coaches: shows how many coaches each team has and greys out full teams.
+const coachCount = (teamId) => coachesOf(teamId).length;
+function coachTeamOptions(skip = []) {
+  const open = S.teams.filter((t) => !t.retired && !skip.includes(t.id));
+  const years = [...new Set(open.map((t) => t.year))].sort((a, b) => b - a);
+  return years.map((y) => `<optgroup label="${esc(y)}">` + open.filter((t) => t.year === y).sort(byName).map((t) => {
+    const n = coachCount(t.id), full = n >= MAX_COACHES;
+    return `<option value="${esc(t.id)}" ${full ? "disabled" : ""}>${esc(t.name)} · ${n}/${MAX_COACHES} coaches${full ? " (full)" : ""}</option>`;
+  }).join("") + `</optgroup>`).join("");
+}
+// What changes on a coach's profile when one of their teams is swapped for next season's copy. The new team becomes their home team.
+function moveCoachPatch(from, to) {
+  const ids = [...new Set(myTeamIds().map((x) => (x === from ? to : x)).concat([to]))];
+  return { teamId: to, teamIds: ids };
 }
 
 // Season chips for picking a year. The newest season with open teams is picked first.
@@ -102,6 +124,7 @@ const ICONS = {
   admin: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="18" r="2"/></svg>`,
   families: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="10" cy="8" r="3.6"/><path d="M3 20c0-3.9 3.1-7 7-7 1.6 0 3 .5 4.2 1.4"/><path d="M15.5 17.5l2 2 4-4"/></svg>`,
   way: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2l2.9 6.1 6.6.8-4.9 4.6 1.3 6.6L12 17l-5.9 3.1 1.3-6.6L2.5 8.9l6.6-.8z"/></svg>`,
+  coach: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="3" width="14" height="18" rx="2"/><path d="M9 3v2h6V3"/><path d="M8.5 11h7M8.5 15h4"/></svg>`,
   me: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4.4 3.6-8 8-8s8 3.6 8 8"/></svg>`,
 };
 
@@ -128,6 +151,13 @@ async function loadSession() {
   const [profile, teams, setup] = await Promise.all([B.getProfile(S.user.uid), B.listTeams(), B.getSetup()]);
   S.profile = profile; S.teams = teams; S.setup = setup;
   if (isApproved()) S.coaches = await B.listCoaches();
+  await loadClubAI();
+}
+// Club AI is for approved coaches and the administrator. Parents never load its settings.
+async function loadClubAI() {
+  S.aiCfg = isCoach() ? await B.getAiConfig() : null;
+  const c = S.aiCfg;
+  setClubAI({ on: !!c?.enabled, url: c?.url || "", perCoach: c?.perCoach || 0, getToken: () => B.idToken() });
 }
 async function refreshBasics() {
   S.teams = await B.listTeams();
@@ -138,8 +168,10 @@ async function refreshBasics() {
 // Families waiting for approval and pre-approved emails (coaches and the admin only).
 async function ensureFamilies() {
   if (S.families) return S.families;
-  const t = familyTeam();
-  const [waiting, invites] = await Promise.all([B.listWaitingParents(t), B.listInvites(t)]);
+  // The admin sees every team at once; a coach asks once for each of their teams.
+  const ids = isAdmin() ? [null] : myTeamIds();
+  const lists = await Promise.all(ids.map((t) => Promise.all([B.listWaitingParents(t), B.listInvites(t)])));
+  const waiting = lists.flatMap((l) => l[0]), invites = lists.flatMap((l) => l[1]);
   waiting.sort((a, b) => a.email.localeCompare(b.email)); invites.sort((a, b) => a.email.localeCompare(b.email));
   return (S.families = { waiting, invites });
 }
@@ -162,13 +194,14 @@ function renderChrome() {
   const nav = document.getElementById("nav");
   const route = location.hash || "#home";
   const links = isApproved()
-    ? [["#home", "My team", ICONS.team], ["#skills", "Skills", ICONS.skills], ["#way", "Our way", ICONS.way], ["#teams", "Teams", ICONS.teams], ...(isAdmin() ? [["#admin", "Admin", ICONS.admin]] : S.profile.role === "coach" ? [["#families", "Families", ICONS.families]] : []), ["#me", "Me", ICONS.me]]
+    ? [["#home", "My team", ICONS.team], ["#skills", "Skills", ICONS.skills], ["#way", "Our way", ICONS.way], ...(isCoach() ? [["#coach", "Coach", ICONS.coach]] : []), ["#teams", "Teams", ICONS.teams], ...(isAdmin() ? [["#admin", "Admin", ICONS.admin]] : S.profile.role === "coach" ? [["#families", "Families", ICONS.families]] : []), ["#me", "Me", ICONS.me]]
     : [];
   nav.innerHTML = links.map(([href, label, icon]) => {
-    const active = href === "#home" ? route === "#home" || /^#(team|plan|planedit)-/.test(route) : route.startsWith(href);
+    const active = href === "#home" ? route === "#home" || /^#(team|plan|planedit)-/.test(route) : href === "#coach" ? /^#(coach|start|start-.+|ai|ai-.+|prompts)$/.test(route) : route.startsWith(href);
     return `<a href="${href}" class="${active ? "active" : ""}"${active ? ` aria-current="page"` : ""}><span class="ico" aria-hidden="true">${icon}</span><span>${label}</span></a>`;
   }).join("");
   document.body.classList.toggle("has-nav", links.length > 0);
+  nav.classList.toggle("many", links.length > 6);
   document.getElementById("foot-club").textContent = cfg.CLUB_NAME;
   document.getElementById("foot-note").textContent = `${cfg.SITE_TITLE} · for our coaches, players and parents`;
 
@@ -194,7 +227,7 @@ async function render() {
     else if (!S.profile) html = viewRegister();
     else if (!isApproved()) html = viewPending();
     else {
-      // Routes are plain hashes: #home, #team-ID, #plan-ID, #planedit-ID, #teams, #skills, #skills-KEY, #way, #way-KEY, #admin, #families, #me
+      // Routes are plain hashes: #home, #team-ID, #plan-ID, #planedit-ID, #teams, #skills, #skills-KEY, #way, #way-KEY, #coach, #start, #ai, #ai-settings, #prompts, #admin, #families, #me
       const h = location.hash.slice(1);
       if (!h.startsWith("planedit-")) E = null;
       if (h.startsWith("team-")) html = await viewTeam(h.slice(5));
@@ -203,6 +236,11 @@ async function render() {
       else if (h === "skills" || h.startsWith("skills-")) html = await viewSkills(h.startsWith("skills-") ? h.slice(7) : undefined);
       else if (h === "way" || h.startsWith("way-")) html = viewWay();
       else if (h === "teams") html = viewTeams();
+      else if (h === "coach" && isCoach()) html = viewCoach();
+      else if ((h === "start" || h.startsWith("start-")) && isCoach()) html = await viewStart(h.startsWith("start-") ? h.slice(6) : "");
+      else if (h === "ai-settings" && isCoach()) html = viewAiSettings();
+      else if ((h === "ai" || h.startsWith("ai-")) && isCoach()) html = await viewAi(h.startsWith("ai-") ? h.slice(3) : "");
+      else if (h === "prompts" && isCoach()) html = viewPrompts();
       else if (h === "admin" && isAdmin()) html = await viewAdmin();
       else if (h === "families" && (isAdmin() || isCoach())) html = await viewFamilies();
       else if (h === "me") html = await viewMe();
@@ -252,7 +290,7 @@ function viewRegister() {
       <h2>First-time set-up</h2>
       <p>This site has no administrator yet. If you are the person setting it up, make yourself the administrator now. Only the first person can do this.</p>
       <form data-form="claimAdmin" class="stack">
-        <label>Your name (shown to parents as a coach)<input name="name" required maxlength="60" placeholder="e.g. Coach Cuong"></label>
+        <label>Your name (shown to parents as a coach)<input name="name" required maxlength="60" placeholder="e.g. Coach Sam"></label>
         <button class="btn">Make me the administrator</button>
       </form></div>` : "";
   return `${banner({ photo: PHOTOS.welcome, eyebrow: esc(cfg.CLUB_NAME), title: "Welcome", sub: "One quick step and you're in." })}
@@ -298,18 +336,27 @@ async function familiesNotice() {
 function seasonNotice() {
   const t = teamById(S.profile.teamId);
   if (!t || isAdmin()) return "";
-  const copies = copiesOf(t.id);
+  const mine = S.profile.role === "coach" ? myTeamIds() : [t.id];
+  const copies = mine.flatMap(copiesOf).filter((c) => !mine.includes(c.id));
   if (copies.length) return copies.map((c) => `<div class="notice"><strong>${esc(teamName(c.id))} is set up for next season.</strong>
-    <span class="row"><a class="btn small ghost" href="#team-${esc(c.id)}">Have a look</a><button class="btn small" data-action="moveToTeam" data-id="${esc(c.id)}" data-name="${esc(teamName(c.id))}">Move to this team</button></span></div>`).join("");
+    <span class="row"><a class="btn small ghost" href="#team-${esc(c.id)}">Have a look</a><button class="btn small" data-action="moveToTeam" data-id="${esc(c.id)}" data-from="${esc(c.copiedFrom)}" data-name="${esc(teamName(c.id))}">Move to this team</button></span></div>`).join("");
   if (t.retired) return `<div class="notice"><strong>${esc(teamName(t.id))} has finished for the year.</strong>${S.profile.role === "parent" ? `<a class="btn small" href="#me">Choose this season's team</a>` : `<span>Ask the club administrator to put you on this season's team.</span>`}</div>`;
   return "";
+}
+
+// A coach on more than one team picks which one shows on the home page.
+function teamSwitch() {
+  const ids = myTeamIds();
+  if (ids.length < 2) return "";
+  return `<div class="chip-row team-switch" role="group" aria-label="Your teams">${ids.map((id) =>
+    `<button type="button" class="chip-btn ${id === S.profile.teamId ? "on" : ""}" data-action="setHome" data-id="${esc(id)}" aria-pressed="${id === S.profile.teamId}">${esc(teamById(id).name)}</button>`).join("")}</div>`;
 }
 
 async function viewHome() {
   const t = teamById(S.profile.teamId);
   if (t) {
-    const [fam, html] = await Promise.all([familiesNotice(), viewTeam(t.id)]);
-    const notice = seasonNotice() + fam;
+    const [fam, html, start] = await Promise.all([familiesNotice(), viewTeam(t.id), starterNotice(t.id)]);
+    const notice = teamSwitch() + seasonNotice() + fam + start;
     const i = html.indexOf("</section>") + 10; // show the notice just under the team's photo header
     return notice && i > 9 ? html.slice(0, i) + notice + html.slice(i) : notice + html;
   }
@@ -335,17 +382,24 @@ function linkList(links) {
   return items ? `<ul class="links">${items}</ul>` : "";
 }
 
+// A week can have up to three training sessions (most teams train twice a week), each with its own focus.
+const weekSessions = (w) => (w.sessions || []).filter((x) => x && (x.focus || x.skill || x.notes));
+const weekSkills = (w) => [...new Set([...weekSessions(w).map((x) => x.skill), w.skill].filter(Boolean))];
 function weekCard(teamId, w, { highlight = false, related = [] } = {}) {
   const edit = canEditTeam(teamId)
     ? `<div class="row end"><button class="btn small ghost" data-action="editWeek" data-team="${esc(teamId)}" data-id="${esc(w.id)}">Edit</button><button class="btn small ghost danger-text" data-action="deleteWeek" data-team="${esc(teamId)}" data-id="${esc(w.id)}">Delete</button></div>` : "";
-  const rel = related.length ? `<div class="practice"><h4>Practice at home: top-rated ${esc(skillLabel(w.skill))} videos</h4>
+  const skills = weekSkills(w), sess = weekSessions(w);
+  const rel = related.length ? `<div class="practice"><h4>Practice at home: top-rated videos</h4>
       <div class="video-grid compact">${related.map((v) => videoCard(v, true)).join("")}</div>
-      <a href="#skills-${esc(w.skill)}" class="more">See all ${esc(skillLabel(w.skill))} videos →</a></div>` : "";
-  const area = PILLARS.find((p) => p.key === PILLAR_OF_SKILL[w.skill]);
-  const why = area ? `<p class="fine way-tie">Part of <a href="#way-${esc(area.key)}">${esc(area.title.toLowerCase())}</a> in our Club Development Philosophy.</p>` : "";
+      ${skills.map((k) => `<a href="#skills-${esc(k)}" class="more">See all ${esc(skillLabel(k))} videos →</a>`).join(" ")}</div>` : "";
+  const areas = [...new Set(skills.map((k) => PILLAR_OF_SKILL[k]).filter(Boolean))].map((k) => PILLARS.find((p) => p.key === k)).filter(Boolean);
+  const why = areas.length ? `<p class="fine way-tie">Part of ${areas.map((a) => `<a href="#way-${esc(a.key)}">${esc(a.title.toLowerCase())}</a>`).join(" and ")} in our Club Development Philosophy.</p>` : "";
+  const sessHtml = sess.length ? `<ol class="sessions">${sess.map((x, i) => `<li><div class="s-head"><span class="s-name">${esc(x.name || `Training ${i + 1}`)}</span>${x.skill ? `<span class="chip">${esc(skillLabel(x.skill))}</span>` : ""}${secondaryLabel(x.skill2) ? `<span class="chip ghost">+ ${esc(secondaryLabel(x.skill2))}</span>` : ""}</div>
+      ${x.focus ? `<strong>${esc(x.focus)}</strong>` : ""}${x.notes ? `<p>${escLines(x.notes)}</p>` : ""}</li>`).join("")}</ol>` : "";
   return `<article class="card week ${highlight ? "accent" : ""}">
-    <div class="week-head"><span class="when">Week of ${esc(prettyDate(w.weekOf))}</span>${w.skill ? `<span class="chip">${esc(skillLabel(w.skill))}</span>` : ""}</div>
+    <div class="week-head"><span class="when">Week of ${esc(prettyDate(w.weekOf))}</span>${sess.length ? "" : skills.map((k) => `<span class="chip">${esc(skillLabel(k))}</span>`).join("")}</div>
     <h3>${esc(w.title)}</h3>
+    ${sessHtml}
     ${w.notes ? `<p>${escLines(w.notes)}</p>` : ""}
     ${linkList(w.links)}
     ${why}
@@ -364,15 +418,16 @@ async function viewTeam(teamId) {
   const current = past.length ? past[past.length - 1] : sorted.find((w) => w.weekOf > thisMonday);
   const upcoming = sorted.filter((w) => w.weekOf > thisMonday && w !== current);
   const earlier = past.filter((w) => w !== current).reverse();
-  const related = (skill) => !skill ? [] : S.videos.filter((v) => v.skill === skill).sort((a, b) => videoScore(b) - videoScore(a)).slice(0, 3);
+  const related = (w) => { const ks = weekSkills(w); const per = ks.length > 1 ? 2 : 3;
+    return ks.flatMap((k) => S.videos.filter((v) => v.skill === k).sort((a, b) => videoScore(b) - videoScore(a)).slice(0, per)).slice(0, 4); };
   const editor = canEditTeam(teamId);
 
   const copy = canCopyTeam(teamId) ? `<button class="btn ghost" data-action="copyTeam" data-team="${esc(teamId)}">Copy to a new season</button>` : "";
   const prep = preparing(teamId) ? `<div class="notice"><strong>You're getting this team ready for next season.</strong>
-    <span class="row"><span class="muted">You're still on ${esc(teamName(S.profile.teamId))}.</span><button class="btn small" data-action="moveToTeam" data-id="${esc(teamId)}" data-name="${esc(teamName(teamId))}">Move to this team now</button></span></div>` : "";
-  return `${teamHead(t, "week", editor || copy ? `${editor ? `<button class="btn" data-action="newWeek" data-team="${esc(teamId)}">+ Add a week</button><a class="btn ghost" href="#planedit-${esc(teamId)}">${plan ? "Edit" : "Write"} season plan</a>` : ""}${copy}` : "")}${prep}
+    <span class="row"><span class="muted">You're still on ${esc(teamName(t.copiedFrom))}.</span><button class="btn small" data-action="moveToTeam" data-id="${esc(teamId)}" data-from="${esc(t.copiedFrom)}" data-name="${esc(teamName(teamId))}">Move to this team now</button></span></div>` : "";
+  return `${teamHead(t, "week", editor || copy ? `${editor ? `<button class="btn" data-action="newWeek" data-team="${esc(teamId)}">+ Add a week</button><a class="btn ghost" href="#start-${esc(teamId)}">Plan more weeks</a><a class="btn ghost" href="#planedit-${esc(teamId)}">${plan ? "Edit" : "Write"} season plan</a>` : ""}${copy}` : "")}${prep}
     <h2 class="section">${current && current.weekOf <= thisMonday ? "This week" : "Next up"}</h2>
-    ${current ? weekCard(teamId, current, { highlight: true, related: related(current.skill) }) : `<div class="card"><p class="muted">No weekly focus posted yet.${editor ? " Tap “Add a week” to post the first one." : ""}</p></div>`}
+    ${current ? weekCard(teamId, current, { highlight: true, related: related(current) }) : `<div class="card"><p class="muted">No weekly focus posted yet.${editor ? " Tap “Add a week” to post the first one." : ""}</p></div>`}
     ${upcoming.length ? `<h2 class="section">Coming up</h2>${upcoming.map((w) => weekCard(teamId, w)).join("")}` : ""}
     <h2 class="section">Season plan</h2>
     ${planSummary(teamId, plan)}
@@ -410,13 +465,303 @@ function viewWay() {
     <div class="card"><ul class="links">${LEARN_MORE.map(([t, u, d]) => `<li class="link-item"><a href="${esc(u)}" target="_blank" rel="noopener noreferrer">${esc(t)}</a> <span class="muted">${esc(d)}</span></li>`).join("")}</ul></div>`;
 }
 
+// ---------------- coaches' corner: quick start and AI prompts ----------------
+const STARTER_KEY = "lusc-starter";
+const savedStarter = () => { try { return JSON.parse(localStorage.getItem(STARTER_KEY) || "{}") || {}; } catch { return {}; } };
+const ageFromName = (name) => { const m = /\bU\s?(\d{1,2})\b/i.exec(name || ""); return m && AGE_GROUPS.includes("U" + +m[1]) ? "U" + +m[1] : ""; };
+const editableTeams = () => S.teams.filter((t) => !t.retired && canEditTeam(t.id));
+
+// A card on a coach's home page while their team has no plan and no weekly posts.
+async function starterNotice(teamId) {
+  if (!canEditTeam(teamId)) return "";
+  const { plan, weeks } = await ensureTeam(teamId);
+  if (plan || weeks.length) return "";
+  return `<div class="card accent start-notice"><h3>New here? Get started in two questions</h3>
+    <p>Tell us your team's age group and level, and we'll fill in a starter season plan, formations, set pieces and as many weeks of weekly focus as you want. You can change anything afterwards.</p>
+    <a class="btn" href="#start">Get started</a></div>`;
+}
+
+function viewCoach() {
+  const tile = (href, title, text, cta, extra = "") => `<a class="card way-link coach-tile" href="${href}"${extra}><strong>${title}</strong><span class="muted">${text}</span><span class="more">${cta} →</span></a>`;
+  return `${banner({ photo: PHOTOS.admin, eyebrow: esc(cfg.CLUB_NAME), title: "Coaches' corner", sub: "Tools to get your team set up and plan your sessions." })}
+    <div class="coach-grid">
+      ${tile("#start", "Quick start", "Pick your age group and level, then how many weeks to plan and the skill for each training session. Come back to add more weeks.", "Get started")}
+      ${tile("#ai", "Plan with AI", "Describe the weeks you want, like \"two sessions a week, fitness then passing\", and get a plan to check before it's added. Use your own AI key, or copy the request into any AI chat.", "Plan with AI")}
+      ${tile("#ai-settings", "AI settings", "Use your own Claude, ChatGPT or Gemini account with Plan with AI and the AI prompts. Your key stays in this browser only.", "Open AI settings")}
+      ${tile("#prompts", "AI prompts", "Ready-made prompts to copy into your own AI assistant, like Claude, for session plans, games and notes to parents.", "See the prompts")}
+      ${tile("#way", "Club Development Philosophy", "The five areas every LUSC team works on, and how we coach.", "Read it")}
+      ${tile("#skills", "Skills library", "Practice videos for players and parents, by skill and level.", "Open the library")}
+    </div>
+    <div class="card"><h3>Session plans</h3><p class="muted">Coming soon: build, share and browse session plans with the other coaches.</p></div>`;
+}
+
+// What the quick start form says now, so a re-render keeps every choice.
+function readStartForm(f) {
+  const v = (n) => f.querySelector(`[name="${n}"]`);
+  const u = (S.startUI ||= {});
+  const team = v("teamId")?.value || u.teamId;
+  if (team !== u.teamId) { u.teamId = team; u.from = ""; u.age = ""; }
+  else {
+    u.age = v("age")?.value || u.age;
+    u.from = v("from")?.value ? mondayOf(v("from").value) : u.from;
+  }
+  u.level = f.querySelector("input[name=level]:checked")?.value || u.level;
+  if (v("addPlan")) u.addPlan = v("addPlan").checked;
+  if (v("addWeeks")) u.addWeeks = v("addWeeks").checked;
+  if (v("weeks")) u.weeks = +v("weeks").value;
+  if (v("perWeek")) u.perWeek = +v("perWeek").value;
+  u.order = f.querySelector("input[name=order]:checked")?.value || u.order;
+  f.querySelectorAll("select[data-pick]").forEach((sel) => {
+    const [i, j] = sel.dataset.pick.split("-").map(Number);
+    ((u.picks ||= [])[i] ||= [])[j] = sel.value;
+  });
+  f.querySelectorAll("select[data-pick2]").forEach((sel) => {
+    const [i, j] = sel.dataset.pick2.split("-").map(Number);
+    ((u.picks2 ||= [])[i] ||= [])[j] = sel.value;
+  });
+  return u;
+}
+// The order a coach has put the weeks in: a list of the original week numbers, or 0, 1, 2… if it doesn't fit.
+const orderOf = (o, n) => (Array.isArray(o) && o.length === n && [...o].sort((a, b) => a - b).every((v, i) => v === i) ? o : [...Array(n).keys()]);
+// Put weeks in that order. The dates stay in place, so week 1 is always the first week.
+const inOrder = (list, order, first) => order.map((idx, p) => ({ ...list[idx], weekOf: addDays(first, p * 7) }));
+// A handle to drag a week, and arrows to move it, for a list with data-reorder.
+const moveControls = (list, p, n) => `<div class="move-week"><span class="drag-handle" title="Drag to move this week" aria-hidden="true">⠿</span>
+  <button type="button" class="icon-btn" data-action="moveWeek" data-list="${list}" data-pos="${p}" data-dir="-1" aria-label="Move week ${p + 1} earlier" ${p ? "" : "disabled"}>↑</button>
+  <button type="button" class="icon-btn" data-action="moveWeek" data-list="${list}" data-pos="${p}" data-dir="1" aria-label="Move week ${p + 1} later" ${p < n - 1 ? "" : "disabled"}>↓</button></div>`;
+// The Monday after a team's last weekly post (or next Monday), so "add more weeks" carries on from where the team is up to.
+function nextFreeMonday(weeks) {
+  const next = mondayOf(addDays(todayStr(), 7));
+  const last = weeks.map((w) => w.weekOf).sort().pop();
+  return last && addDays(last, 7) > next ? addDays(last, 7) : next;
+}
+
+async function viewStart(teamFromRoute = "") {
+  const teams = editableTeams();
+  if (!teams.length) return `${banner({ photo: PHOTOS.plan, title: "Quick start", small: true })}<div class="card"><p>You need a team before you can add starter content. ${isAdmin() ? `<a href="#admin">Add a team on the Admin page</a>.` : "Please ask the club administrator to set you up on a team."}</p></div>`;
+  const saved = savedStarter();
+  const u = (S.startUI ||= {});
+  if (teamFromRoute && teams.some((t) => t.id === teamFromRoute) && u.route !== teamFromRoute) { u.teamId = teamFromRoute; u.from = ""; u.age = ""; u.addPlan = undefined; }
+  u.route = teamFromRoute;
+  if (!teams.some((t) => t.id === u.teamId)) u.teamId = teams.some((t) => t.id === S.profile.teamId) ? S.profile.teamId : teams[0].id;
+  const team = teamById(u.teamId);
+  if (!AGE_GROUPS.includes(u.age)) u.age = ageFromName(team.name) || (AGE_GROUPS.includes(saved.age) ? saved.age : "U10");
+  if (!START_LEVELS.some((l) => l.key === u.level)) u.level = START_LEVELS.some((l) => l.key === saved.level) ? saved.level : "beginner";
+  const { plan, weeks } = await ensureTeam(u.teamId);
+  const fmt = formatForAge(u.age);
+  const first = u.from || nextFreeMonday(weeks);
+  const addPlan = u.addPlan ?? !plan, addWeeks = u.addWeeks ?? true;
+  const nW = WEEK_CHOICES.includes(u.weeks) ? u.weeks : (WEEK_CHOICES.includes(saved.weeks) ? saved.weeks : 4);
+  const perWeek = [1, 2, 3].includes(u.perWeek) ? u.perWeek : ([1, 2, 3].includes(saved.perWeek) ? saved.perWeek : 2);
+  const mine = u.order === "mine";
+  const preview = buildPlan(u.age, u.level, { positionsOf: (f, form) => positionsFor(parseFormation(form, f)), grid: gridSize });
+  const built = buildWeeks(u.age, u.level, first, addDays, { weeks: nW, perWeek, picks: mine ? u.picks : null, picks2: mine ? u.picks2 : null, labelOf: skillLabel, start: weeks.length });
+  u.weekOrder = orderOf(u.weekOrder, built.length);
+  const wks = inOrder(built, u.weekOrder, first);
+  const taken = (w) => weeks.some((x) => x.weekOf === w.weekOf);
+  const clash = wks.filter(taken).length;
+  const opt = (vals, cur, label) => vals.map((n) => `<option value="${n}" ${n === cur ? "selected" : ""}>${label(n)}</option>`).join("");
+  const weekRows = wks.map((w, p) => { const i = u.weekOrder[p]; return `<li class="pick-week ${taken(w) ? "taken" : ""}" data-pos="${p}">${moveControls("start", p, wks.length)}<div class="pick-when"><strong>Week ${p + 1}</strong> <span class="muted">${esc(prettyDate(w.weekOf))}${taken(w) ? " · already has a post, so we'll skip it" : ""}</span></div>
+    ${w.sessions.map((x, j) => mine
+      ? `<div class="pick-row mine"><span class="s-name">Training ${j + 1}</span><label><span class="fine">Main skill</span><select data-pick="${i}-${j}" data-change="startUI" aria-label="Week ${i + 1}, training ${j + 1} main skill">${skillOptions(x.skill)}</select></label><label><span class="fine">Also work on</span><select data-pick2="${i}-${j}" data-change="startUI" aria-label="Week ${i + 1}, training ${j + 1} also work on">${secondaryOptions(x.skill2 || "")}</select></label><span class="fine pick-focus">${esc(x.focus)}</span></div>`
+      : `<div class="pick-row"><span class="s-name">Training ${j + 1}</span><span>${esc(x.focus)}</span></div>`).join("")}</li>`; }).join("");
+  return `${banner({ photo: PHOTOS.plan, eyebrow: "Coaches' corner", title: "Quick start", sub: "A few questions, then we'll fill in your team's starter content. You can edit everything afterwards." })}
+    <form data-form="starter" class="stack start-form">
+      ${teams.length > 1 ? `<div class="card"><label>Team<select name="teamId" data-change="startUI">${teams.map((t) => `<option value="${esc(t.id)}" ${t.id === u.teamId ? "selected" : ""}>${esc(t.name)} (${esc(t.year)})</option>`).join("")}</select></label></div>` : `<input type="hidden" name="teamId" value="${esc(u.teamId)}">`}
+      <div class="card stack"><h2>1. What age group?</h2>
+        <label class="sr-only" for="start-age">Age group</label>
+        <select id="start-age" name="age" data-change="startUI">${AGE_GROUPS.map((a) => `<option ${a === u.age ? "selected" : ""}>${a}</option>`).join("")}</select>
+        <p class="fine">At our club, U7 to U9 play 7v7, U10 to U12 play 9v9, and U13 and up play 11v11. ${esc(u.age)}s play <strong>${fmt}</strong>.</p></div>
+      <div class="card stack"><h2>2. What level?</h2>
+        <div class="level-pick">${START_LEVELS.map((l) => `<label class="level-opt ${l.key === u.level ? "on" : ""}"><input type="radio" name="level" value="${l.key}" data-change="startUI" ${l.key === u.level ? "checked" : ""}><strong>${esc(l.label)}</strong><span>${esc(l.text)}</span></label>`).join("")}</div></div>
+      <div class="card stack"><h2>3. Season plan</h2>
+        <label class="check"><input type="checkbox" name="addPlan" data-change="startUI" ${addPlan ? "checked" : ""}> <span><strong>Add a season plan</strong>: a welcome message, goals and tips for parents, ${preview.formations.map((f) => `${esc(f.formation)} (${esc(f.name.toLowerCase())})`).join(" and ")} in ${fmt} with what each position does, and ${preview.setPlays.length} set pieces.</span></label>
+        ${plan ? `<p class="notice small-notice">${esc(team.name)} already has a season plan. Ticking this replaces it with the template.</p>` : ""}</div>
+      <div class="card stack"><h2>4. Weekly focus</h2>
+        <label class="check"><input type="checkbox" name="addWeeks" data-change="startUI" ${addWeeks ? "checked" : ""}> <span><strong>Add weekly focus posts</strong>, with a focus for each training session and something to practice at home.</span></label>
+        ${addWeeks ? `<div class="start-opts">
+          <label>How many weeks?<select name="weeks" data-change="startUI">${opt(WEEK_CHOICES, nW, (n) => `${n} week${n > 1 ? "s" : ""}`)}</select></label>
+          <label>Training sessions a week<select name="perWeek" data-change="startUI">${opt([1, 2, 3], perWeek, (n) => String(n))}</select></label>
+          <label>First week starts on<input type="date" name="from" value="${esc(first)}" data-change="startUI"></label>
+        </div>
+        ${weeks.length ? `<p class="fine">${esc(team.name)} has posts up to ${esc(prettyDate(weeks.map((w) => w.weekOf).sort().pop()))}, so we start the week after. Come back any time to add more weeks.</p>` : `<p class="fine">Start with a few weeks. Come back any time to add more, or add one week at a time from the team page.</p>`}
+        <fieldset class="order-pick"><legend>What should each session focus on?</legend>
+          <label class="level-opt ${mine ? "" : "on"}"><input type="radio" name="order" value="club" data-change="startUI" ${mine ? "" : "checked"}><strong>Let the Club Hub decide</strong><span>A mix of the club's skills that builds week by week. You'll see each session below.</span></label>
+          <label class="level-opt ${mine ? "on" : ""}"><input type="radio" name="order" value="mine" data-change="startUI" ${mine ? "checked" : ""}><strong>I'll choose the skills for each session</strong><span>Pick a main skill for week 1 training 1, week 1 training 2, and so on, and something else to work on, like fitness or teamwork. We fill in the details.</span></label>
+        </fieldset>
+        ${wks.length > 1 ? `<p class="fine">To change the order of the weeks, drag a week by its handle, or use its arrows. The dates follow the new order.</p>` : ""}
+        <ol class="pick-weeks" data-reorder="start">${weekRows}</ol>
+        <p class="fine">Want to describe the weeks in your own words instead? <a href="#ai-${esc(u.teamId)}">Plan with AI</a>.</p>
+        ${clash === wks.length ? `<p class="notice small-notice">All of these weeks already have posts. Pick a later first week.</p>` : ""}` : ""}
+      </div>
+      <p class="err" hidden></p>
+      <div class="row end"><a class="btn ghost" href="#coach">Cancel</a><button class="btn">Add to ${esc(team.name)}</button></div>
+    </form>`;
+}
+
+// Plan with AI: the coach describes what they want; the AI's plan is shown for review before anything is saved.
+function readAiForm(f) {
+  const v = (n) => f.querySelector(`[name="${n}"]`);
+  const u = (S.aiUI ||= {});
+  const team = v("teamId")?.value || u.teamId;
+  if (team !== u.teamId) { u.teamId = team; u.from = ""; u.age = ""; u.result = null; }
+  else {
+    u.age = v("age")?.value || u.age;
+    u.from = v("from")?.value ? mondayOf(v("from").value) : u.from;
+  }
+  u.level = v("level")?.value || u.level;
+  if (v("weeks")) u.weeks = +v("weeks").value;
+  if (v("perWeek")) u.perWeek = +v("perWeek").value;
+  if (v("request")) u.request = v("request").value.slice(0, 2000);
+  if (v("reply")) u.reply = v("reply").value;
+  return u;
+}
+function aiSetup(teams) {
+  const u = (S.aiUI ||= {});
+  const saved = savedStarter();
+  if (!teams.some((t) => t.id === u.teamId)) u.teamId = teams.some((t) => t.id === S.profile.teamId) ? S.profile.teamId : teams[0].id;
+  const team = teamById(u.teamId);
+  if (!AGE_GROUPS.includes(u.age)) u.age = ageFromName(team.name) || (AGE_GROUPS.includes(saved.age) ? saved.age : "U10");
+  if (!START_LEVELS.some((l) => l.key === u.level)) u.level = START_LEVELS.some((l) => l.key === saved.level) ? saved.level : "beginner";
+  if (!WEEK_CHOICES.includes(u.weeks)) u.weeks = 4;
+  if (![1, 2, 3].includes(u.perWeek)) u.perWeek = [1, 2, 3].includes(saved.perWeek) ? saved.perWeek : 2;
+  return { u, team };
+}
+// The AI's weeks, checked, in the order the coach has put them.
+function aiWeeks(u, first) {
+  if (!u.result) return null;
+  const raw = planToWeeks(u.result, first, addDays, { weeks: u.weeks, perWeek: u.perWeek, labelOf: skillLabel });
+  u.weekOrder = orderOf(u.weekOrder, raw.length);
+  return inOrder(raw, u.weekOrder, first);
+}
+const aiPromptInfo = (u, team) => ({ teamName: team.name, age: u.age, format: formatForAge(u.age), levelLabel: START_LEVELS.find((l) => l.key === u.level)?.label || u.level, weeks: u.weeks, perWeek: u.perWeek, request: u.request });
+
+async function viewAi(teamFromRoute = "") {
+  const teams = editableTeams();
+  if (!teams.length) return `${banner({ photo: PHOTOS.plan, title: "Plan with AI", small: true })}<div class="card"><p>You need a team before you can plan weeks. Please ask the club administrator to set you up on a team.</p></div>`;
+  const u = (S.aiUI ||= {});
+  if (teamFromRoute && teams.some((t) => t.id === teamFromRoute) && u.route !== teamFromRoute) { u.teamId = teamFromRoute; u.from = ""; u.age = ""; u.result = null; }
+  u.route = teamFromRoute;
+  const { team } = aiSetup(teams);
+  const { weeks } = await ensureTeam(u.teamId);
+  const first = u.from || nextFreeMonday(weeks);
+  const prov = activeProvider(), P = PROVIDERS[prov], key = keyFor(prov), ready = canAsk(), name = aiName(prov);
+  const opt = (vals, cur, label) => vals.map((n) => `<option value="${n}" ${n === cur ? "selected" : ""}>${label(n)}</option>`).join("");
+  const res = aiWeeks(u, first);
+  const taken = (w) => weeks.some((x) => x.weekOf === w.weekOf);
+  const review = res ? `<div class="card stack accent" id="ai-review"><h2>Check the plan</h2>
+      <p class="fine">Read it through and change anything that doesn't suit your team. Nothing is added until you tap Add.${res.some(taken) ? " Weeks that already have a post are skipped." : ""}</p>
+      ${res.length > 1 ? `<p class="fine">To change the order of the weeks, drag a week by its handle, or use its arrows. The dates follow the new order.</p>` : ""}
+      <ol class="pick-weeks" data-reorder="ai">${res.map((w, i) => `<li class="pick-week ${taken(w) ? "taken" : ""}" data-pos="${i}">${moveControls("ai", i, res.length)}<div class="pick-when"><strong>Week ${i + 1}: ${esc(w.title)}</strong> <span class="muted">${esc(prettyDate(w.weekOf))}${taken(w) ? " · already has a post" : ""}</span></div>
+        ${w.sessions.map((x) => `<div class="ai-session"><div class="s-head"><span class="s-name">${esc(x.name)}</span>${x.skill ? `<span class="chip">${esc(skillLabel(x.skill))}</span>` : ""}${secondaryLabel(x.skill2) ? `<span class="chip ghost">+ ${esc(secondaryLabel(x.skill2))}</span>` : ""}</div>${x.focus ? `<strong>${esc(x.focus)}</strong>` : ""}${x.notes ? `<p class="fine">${escLines(x.notes)}</p>` : ""}</div>`).join("")}
+        ${w.notes ? `<p class="fine">${escLines(w.notes)}</p>` : ""}</li>`).join("")}</ol>
+      <div class="row end"><button type="button" class="btn ghost" data-action="aiDiscard">Discard</button><button type="button" class="btn" data-action="aiAdd">Add ${res.filter((w) => !taken(w)).length} week${res.filter((w) => !taken(w)).length === 1 ? "" : "s"} to ${esc(team.name)}</button></div>
+    </div>` : "";
+  return `${banner({ photo: PHOTOS.plan, eyebrow: "Coaches' corner", title: "Plan with AI", sub: "Say what you'd like your weeks to cover. The AI writes a plan in the club's Play, Practice, Play format, and you check it before anything is added." })}
+    <form data-form="aiAsk" class="stack start-form">
+      <div class="card stack"><h2>1. Your team</h2>
+        ${teams.length > 1 ? `<label>Team<select name="teamId" data-change="aiUI">${teams.map((t) => `<option value="${esc(t.id)}" ${t.id === u.teamId ? "selected" : ""}>${esc(t.name)} (${esc(t.year)})</option>`).join("")}</select></label>` : `<input type="hidden" name="teamId" value="${esc(u.teamId)}">`}
+        <div class="start-opts">
+          <label>Age group<select name="age" data-change="aiUI">${AGE_GROUPS.map((a) => `<option ${a === u.age ? "selected" : ""}>${a}</option>`).join("")}</select></label>
+          <label>Level<select name="level" data-change="aiUI">${START_LEVELS.map((l) => `<option value="${l.key}" ${l.key === u.level ? "selected" : ""}>${esc(l.label)}</option>`).join("")}</select></label>
+          <label>How many weeks?<select name="weeks" data-change="aiUI">${opt(WEEK_CHOICES.filter((n) => n <= AI_MAX_WEEKS), u.weeks, (n) => `${n} week${n > 1 ? "s" : ""}`)}</select></label>
+          <label>Training sessions a week<select name="perWeek" data-change="aiUI">${opt([1, 2, 3], u.perWeek, String)}</select></label>
+          <label>First week starts on<input type="date" name="from" value="${esc(first)}" data-change="aiUI"></label>
+        </div></div>
+      <div class="card stack"><h2>2. What would you like?</h2>
+        <label class="sr-only" for="ai-request">What you'd like the weeks to cover</label>
+        <textarea id="ai-request" name="request" rows="5" maxlength="2000" placeholder="For example: The first 3 weeks will focus on fitness, passing and moving, and ball mastery. Week 4 is a game day with lots of small-sided games.">${esc(u.request || "")}</textarea>
+        <p class="fine">Name the skills in the order you want, week by week or session by session. The AI already knows the age group, level, ${formatForAge(u.age)} and the number of sessions. Please don't type children's names or personal details.</p></div>
+      <div class="card stack"><h2>3. Get the plan</h2>
+        ${ready ? `<p>${prov === "club" ? `Using <strong>Club AI</strong>, paid for by the club.` : `Using <strong>${esc(P.name)}</strong> with your ${esc(P.company)} key ${esc(keyHint(key))}.`} <button type="button" class="link-btn" data-action="aiOpenSettings">Change in AI settings</button></p>
+          <div class="row"><button class="btn" ${u.busy ? "disabled" : ""}>${u.busy ? `Asking ${esc(name)}…` : `Ask ${esc(name)}`}</button></div>
+          <p class="fine">${prov === "club" ? `This sends your request, with the team's age group and level, to the club's AI helper. Each coach can ask up to ${clubLimit()} times a day.` : `This sends your request, with the team's age group and level, to ${esc(P.company)}. It's billed to your own ${esc(P.company)} account, usually a few cents per plan.`}</p>`
+        : `<p>To ask an AI from here, add your own Claude, ChatGPT or Gemini key in AI settings. Or use the copy and paste option below, which needs no key.</p>
+          <div class="row"><button type="button" class="btn ghost" data-action="aiOpenSettings">Open AI settings</button></div>`}
+        <details class="ai-paste"><summary>No key? Copy and paste instead</summary>
+          <div class="stack">
+            <p class="fine">Copy the request, paste it into any AI chat (like Claude at claude.ai), then paste the whole reply back here.</p>
+            <div class="row"><button type="button" class="btn small" data-action="aiCopy">Copy the request</button></div>
+            <label>The AI's reply<textarea name="reply" rows="5" placeholder="Paste the reply here">${esc(u.reply || "")}</textarea></label>
+            <div class="row"><button type="button" class="btn small ghost" data-action="aiRead">Read the reply</button></div>
+          </div></details>
+        <p class="err" ${u.err ? "" : "hidden"}>${esc(u.err || "")}</p>
+      </div>
+    </form>
+    ${review}`;
+}
+
+// AI settings: which AI to use, and the coach's own key for it. Everything here stays in this browser.
+function viewAiSettings() {
+  const s = aiSettings(), prov = chosenProvider(), club = prov === "club", P = PROVIDERS[prov] || PROVIDERS.claude, key = s.keys[prov] || "";
+  const any = PROVIDER_KEYS.some((k) => s.keys[k]);
+  const back = /^#(ai|ai-.+|prompts)$/.test(S.aiBack || "") && S.aiBack !== "#ai-settings" ? S.aiBack : "";
+  return `${banner({ photo: PHOTOS.admin, eyebrow: "Coaches' corner", title: "AI settings", sub: clubOn() ? "Use Club AI, or your own Claude, ChatGPT or Gemini account." : "Use your own Claude, ChatGPT or Gemini account with Plan with AI and the AI prompts.", small: true })}
+    <div class="card stack"><h2>1. Which AI?</h2>
+      <div class="level-pick">${clubOn() ? `<label class="level-opt ${club ? "on" : ""}"><input type="radio" name="provider" value="club" data-change="aiProvider" ${club ? "checked" : ""}><strong>Club AI</strong><span>Paid for by the club. No key needed. Up to ${clubLimit()} requests a day each.</span></label>` : ""}${PROVIDER_KEYS.map((k) => { const p = PROVIDERS[k], kk = s.keys[k]; return `<label class="level-opt ${k === prov ? "on" : ""}"><input type="radio" name="provider" value="${k}" data-change="aiProvider" ${k === prov ? "checked" : ""}><strong>${esc(p.label)}</strong><span>${kk ? `Your key ${esc(keyHint(kk))} is saved in this browser` : "Your own key, not added yet"}</span></label>`; }).join("")}</div></div>
+    ${club ? `<div class="card stack"><h2>2. Nothing to set up</h2>
+      <p>Club AI uses the club's own account, set up by the club administrator. You don't need a key.</p>
+      <p class="fine">Each coach can ask up to ${clubLimit()} times a day, and the limit resets at midnight. To use your own account instead, choose Claude, ChatGPT or Gemini above.</p>
+      ${/^#(ai|ai-.+|prompts)$/.test(S.aiBack || "") ? `<div class="row end"><a class="btn" href="${esc(S.aiBack)}">Back</a></div>` : ""}</div>` : `<form data-form="aiKey" data-provider="${prov}" class="card stack"><h2>2. Your ${esc(P.company)} key</h2>
+      ${key ? `<p>Your ${esc(P.company)} key ${esc(keyHint(key))} is saved in this browser. <button type="button" class="link-btn" data-action="aiForgetKey" data-provider="${prov}">Remove it</button></p>` : `<p>Get a key at <a href="${esc(P.keyUrl)}" target="_blank" rel="noopener noreferrer">${esc(P.keySite)}</a>, then paste it here.</p>`}
+      <label>${key ? "Replace the key (optional)" : `${esc(P.company)} API key`}<input type="password" name="apiKey" autocomplete="off" spellcheck="false" placeholder="${esc(P.keyStart)}…"></label>
+      <label>Model (optional)<input name="model" autocomplete="off" spellcheck="false" maxlength="80" value="${esc(s.models[prov] || "")}" placeholder="${esc(P.model)}"></label>
+      <p class="fine">Leave the model blank to use ${esc(P.model)}. Change it only if ${esc(P.company)} tells you to use another model.</p>
+      <p class="err" hidden></p>
+      <div class="row end">${back ? `<a class="btn ghost" href="${esc(back)}">Back</a>` : ""}<button class="btn">Save</button></div>
+    </form>`}
+    ${club ? "" : `<div class="card accent stack"><h3>How your key is kept</h3>
+      <ul class="way-list">
+        <li>Your key stays in this browser only. It's never saved to the club's database or shared with other coaches or the club.</li>
+        <li>Each request goes straight from your browser to ${esc(P.company)}, and is billed to your own ${esc(P.company)} account. A plan for a few weeks usually costs a few cents. Setting a monthly spending limit in your ${esc(P.company)} account is a good idea.</li>
+        <li>We send the team's age group and level and what you typed. Don't type children's names or any personal details.</li>
+        <li>Save a key only on your own phone or computer, and remove it before anyone else uses this browser.</li>
+      </ul>
+    </div>`}
+      ${any ? `<div class="row"><button type="button" class="btn small ghost danger-text" data-action="aiForgetAll">Remove all AI keys from this browser</button></div>` : ""}
+    <p class="fine"><a href="#ai">Plan with AI</a> · <a href="#prompts">AI prompts</a></p>`;
+}
+
+function viewPrompts() {
+  const saved = savedStarter();
+  const u = (S.promptUI ||= {});
+  if (!AGE_GROUPS.includes(u.age)) u.age = (AGE_GROUPS.includes(saved.age) && saved.age) || ageFromName(teamById(S.profile.teamId)?.name) || "U10";
+  if (!START_LEVELS.some((l) => l.key === u.level)) u.level = START_LEVELS.some((l) => l.key === saved.level) ? saved.level : "beginner";
+  if (!PROMPT_FOCUS.some(([k]) => k === u.focus)) u.focus = "passing";
+  if (![45, 60, 75, 90].includes(u.minutes)) u.minutes = 60;
+  if (!(u.players >= 4 && u.players <= 30)) u.players = 12;
+  const list = buildPrompts(u);
+  const prov = activeProvider(), P = { ...(PROVIDERS[prov] || {}), name: aiName(prov) }, key = canAsk(), A = S.promptAnswers || {};
+  const answer = (k) => { const a = A[k]; if (!a) return ""; return `<div class="ai-answer" id="answer-${esc(k)}">${a.busy ? `<p class="muted">Asking ${esc(P.name)}…</p>` : a.err ? `<p class="err">${esc(a.err)}</p>` : `<div class="row between"><strong>${esc(P.name)}'s answer</strong><span class="row"><button class="btn small ghost" data-action="copyAnswer" data-key="${esc(k)}">Copy</button><button class="btn small ghost" data-action="clearAnswer" data-key="${esc(k)}">Close</button></span></div><p class="fine">Check it before you use it. AI can get things wrong.</p><div class="answer-text">${escLines(a.text)}</div>`}</div>`; };
+  const sel = (name, opts, cur) => `<select name="${name}" data-change="promptUI">${opts.map(([v, l]) => `<option value="${esc(v)}" ${String(v) === String(cur) ? "selected" : ""}>${esc(l)}</option>`).join("")}</select>`;
+  return `${banner({ photo: PHOTOS.admin, eyebrow: "Coaches' corner", title: "AI prompts", sub: "Copy a prompt, paste it into your own AI assistant, and check the answer before you use it." })}
+    <div class="card stack"><h2>Set up your prompts</h2>
+      <div class="prompt-opts">
+        <label>Age group${sel("age", AGE_GROUPS.map((a) => [a, a]), u.age)}</label>
+        <label>Level${sel("level", START_LEVELS.map((l) => [l.key, l.label]), u.level)}</label>
+        <label>Focus${sel("focus", PROMPT_FOCUS.map(([k, l]) => [k, l[0].toUpperCase() + l.slice(1)]), u.focus)}</label>
+        <label>Session length${sel("minutes", [45, 60, 75, 90].map((m) => [m, `${m} minutes`]), u.minutes)}</label>
+        <label>Players${sel("players", Array.from({ length: 27 }, (_, i) => [i + 4, String(i + 4)]), u.players)}</label>
+      </div>
+      <p class="fine">The prompts below update as you change these.</p></div>
+    <div class="card accent stack"><h3>Before you start</h3>
+      <ul class="way-list">
+        <li>Use your own AI account, for example <a href="https://claude.ai/new" target="_blank" rel="noopener noreferrer">Claude</a>. The prompts work with any assistant.</li>
+        <li>${key ? `Or tap Ask ${esc(P.name)} to get the answer here${prov === "club" ? ", paid for by the club" : `, using your own ${esc(P.company)} key`}. <a href="#ai-settings">AI settings</a>` : `Or add your own Claude, ChatGPT or Gemini key in <a href="#ai-settings">AI settings</a>, and get the answer here.`}</li>
+        <li>Don't paste children's names, ages or any personal details into an AI tool.</li>
+        <li>AI can get things wrong. Check that every practice is safe and right for your players, and run new sessions past the club's Technical Director.</li>
+      </ul></div>
+    ${list.map((p) => `<article class="card prompt-card"><div class="row between"><h3>${esc(p.title)}</h3><span class="row"><button class="btn small" data-action="copyPrompt" data-key="${esc(p.key)}">Copy</button>${key ? `<button class="btn small ghost" data-action="askMyAI" data-key="${esc(p.key)}" ${A[p.key]?.busy ? "disabled" : ""}>Ask ${esc(P.name)}</button>` : ""}</span></div>
+      <p class="fine">${esc(p.when)}</p><pre class="prompt-text" id="prompt-${esc(p.key)}">${esc(p.text)}</pre>${answer(p.key)}</article>`).join("")}`;
+}
+
 function viewTeams() {
   if (!S.teams.length) return banner({ photo: PHOTOS.teams, title: "Our teams", small: true }) + `<div class="card"><p>No teams yet.</p></div>`;
   const shown = S.teams.filter(inYear("teams"));
   const years = [...new Set(shown.map((t) => t.year))].sort((a, b) => b - a);
   const tile = (t) => {
     const c = coachesOf(t.id).map((x) => esc(x.name)).join(", ");
-    const mine = t.id === S.profile.teamId;
+    const mine = t.id === S.profile.teamId || myTeamIds().includes(t.id);
     return `<a class="card team-tile ${mine ? "mine" : ""} ${t.retired ? "retired" : ""}" href="#team-${esc(t.id)}">${mine ? `<span class="tag">Your team</span>` : ""}<strong>${esc(t.name)}</strong><span class="muted">${c || "No coach listed"}</span></a>`;
   };
   const open = S.teams.filter((t) => !t.retired).length;
@@ -471,12 +816,110 @@ async function viewSkills(skillFromUrl) {
     ${list.length ? `<div class="video-grid">${list.map((v) => videoCard(v)).join("")}</div>` : `<div class="card"><p class="muted">No videos here yet.${isCoach() ? " Tap “Add a video” to add the first one." : ""}</p></div>`}`;
 }
 
+// AI help on the planning pages, for coaches and the administrator, when Club AI or their own key is ready.
+// Whatever the AI writes goes into the boxes for the coach to check and change before they save.
+function aiHelpBtn(kind, label) {
+  if (!isCoach() || !canAsk()) return "";
+  return `<div class="ai-help"><button type="button" class="btn small ghost" data-action="aiHelp" data-kind="${kind}">${esc(label)} with ${esc(aiName())}</button><span class="fine">You can change anything before you save.</span></div>`;
+}
+const AI_HELP_NOTE = "Write in plain words for children and their parents. Don't include children's names or personal details.";
+function teamContext(teamId, format) {
+  const t = teamById(teamId), saved = savedStarter();
+  const age = ageFromName(t?.name) || (AGE_GROUPS.includes(saved.age) ? saved.age : "U10");
+  const level = START_LEVELS.find((l) => l.key === saved.level)?.label || "Beginner";
+  return { t, age, format: format || formatForAge(age), level, line: `Team: ${t?.name || "our team"}. Age group: ${age}. Match format: ${format || formatForAge(age)}. Level: ${level}.` };
+}
+const strSchema = (props) => ({ type: "object", additionalProperties: false, required: Object.keys(props), properties: Object.fromEntries(Object.entries(props).map(([k, d]) => [k, { type: "string", description: d }])) });
+const AI_HELP = {
+  // Season plan: the welcome message, the season's goals and how parents can help.
+  planIntro: async () => {
+    const p = E.plan, c = teamContext(E.teamId, p.format);
+    const has = [p.message, p.goals, p.parentTips].some((x) => String(x || "").trim());
+    if (has && !(await confirmBox("Replace the general message, goals and parent tips with the AI's version?", "Replace"))) return false;
+    const text = await askAI({ system: AI_HELP_NOTE, schema: strSchema({ message: "A warm welcome from the coaches, 2 to 4 sentences", goals: "What we'll work on this season: 4 to 6 short lines, each starting with '- '", parentTips: "How parents can help: 3 to 5 short lines, each starting with '- '" }),
+      user: `Write the opening of our season plan.
+${c.line}
+Use the club's Play, Practice, Play approach and focus on fun, effort and improving.${has ? `
+Our current text, to improve on:
+${[p.message, p.goals, p.parentTips].join("\n---\n").slice(0, 3000)}` : ""}` });
+    const d = readJson(text);
+    p.message = clip(d.message, TEXT_MAX); p.goals = clip(d.goals, TEXT_MAX); p.parentTips = clip(d.parentTips, TEXT_MAX);
+    return true;
+  },
+  // A formation: when we use it, and what we expect from each role in it.
+  formation: async () => {
+    const p = E.plan, f = curForm(), c = teamContext(E.teamId, p.format);
+    const roles = positionsOfForm(p.format, f).map((x) => ({ key: x.key, name: roleNameOf(f, x) }));
+    const has = String(f.notes || "").trim() || roles.some((r) => f.roles[r.key]?.text?.trim());
+    if (has && !(await confirmBox(`Replace the text for the ${f.formation} and its roles with the AI's version?`, "Replace"))) return false;
+    const schema = { type: "object", additionalProperties: false, required: ["notes", "roles"], properties: {
+      notes: { type: "string", description: "When and why we use this formation, 1 to 2 sentences" },
+      roles: { type: "object", additionalProperties: false, required: roles.map((r) => r.key), properties: Object.fromEntries(roles.map((r) => [r.key, { type: "string", description: `What we expect from the ${r.name}` }])) } } };
+    const text = await askAI({ system: AI_HELP_NOTE, schema,
+      user: `Write helper text for our ${f.formation} formation${f.name ? ` ("${f.name}")` : ""} in ${p.format}.
+${c.line}
+The roles are: ${roles.map((r) => `${r.key} = ${r.name}`).join("; ")}.
+For notes, say when we use this formation. For each role, write 2 to 4 short sentences for a young player: what to do with the ball, without the ball, and when we lose it. Keep each role under 400 characters.` });
+    const d = readJson(text);
+    f.notes = clip(d.notes, FORM_NOTE_MAX);
+    f.roles ||= {};
+    for (const r of roles) { const v = clip(d.roles?.[r.key], ROLE_MAX); if (v) (f.roles[r.key] ||= {}).text = v; }
+    return true;
+  },
+  // One training session's plan in the week form.
+  session: async (el) => {
+    const fs = el.closest(".session-edit"), form = el.closest("form"), c = teamContext(form.dataset.team);
+    const notes = fs.querySelector("[name=sno]"), skill = fs.querySelector("[name=ss]").value, skill2 = fs.querySelector("[name=ss2]")?.value || "";
+    const focus = fs.querySelector("[name=sf]").value.trim();
+    if (!skill && !focus) throw new Error("Pick a main skill or type a focus first.");
+    if (notes.value.trim() && !(await confirmBox("Replace this session's plan with the AI's version?", "Replace"))) return false;
+    const text = await askAI({ system: AI_HELP_NOTE, maxTokens: 2000,
+      user: `Write a session plan for one training session.
+${c.line}
+Main skill: ${skill ? skillLabel(skill) : "none"}.${secondaryLabel(skill2) ? ` Also work on: ${secondaryLabel(skill2)}.` : ""}${focus ? ` Focus: ${focus}.` : ""}
+Use Play, Practice, Play with minutes for each part. Plain text only, no headings or bullet symbols, under 550 characters.` });
+    notes.value = clip(text, 600);
+    if (!focus && skill) fs.querySelector("[name=sf]").value = skillLabel(skill);
+    return true;
+  },
+};
+const clip = (v, n) => (typeof v === "string" ? v.trim().slice(0, n) : "");
+function readJson(text) {
+  const t = String(text || ""), a = t.indexOf("{"), b = t.lastIndexOf("}");
+  try { return JSON.parse(t.slice(a, b + 1)); } catch { throw new Error("The AI's answer wasn't in the right format. Please try again."); }
+}
+
+// Admin only: Club AI, one key for the whole app, kept in the club's helper and never in the app.
+function clubAiCard() {
+  const c = S.aiCfg || {}, chk = S.clubCheck;
+  return `<form data-form="clubAI" class="card stack" id="club-ai"><h2>Club AI: one key for the whole app</h2>
+    <p class="notice small-notice">The club's AI key is used across the entire app: by every approved coach and administrator, for Plan with AI, the AI prompts and AI help on the planning pages. Every request is billed to the account that owns the key.</p>
+    <p><strong>${c.enabled && c.url ? "Club AI is on." : "Club AI is off."}</strong> ${c.enabled && c.url ? "Coaches can use it without a key of their own." : "Coaches can still use their own key in AI settings."}</p>
+    <label class="check"><input type="checkbox" name="enabled" ${c.enabled ? "checked" : ""}> <span><strong>Switch Club AI on for coaches</strong></span></label>
+    <label>Helper address<input name="url" type="url" inputmode="url" autocomplete="off" spellcheck="false" maxlength="200" placeholder="https://lusc-club-ai.your-name.workers.dev" value="${esc(c.url || "")}"></label>
+    <div class="start-opts">
+      <label>Requests a day for each coach<input name="perCoach" type="number" min="1" max="50" required value="${esc(c.perCoach || 15)}"></label>
+      <label>Requests a day for the whole club<input name="perDay" type="number" min="1" max="400" required value="${esc(c.perDay || 150)}"></label>
+    </div>
+    <ul class="way-list fine">
+      <li>The key itself is never stored in the app or the club's database, so nobody can copy it from their browser. Only the administrator adds it, in the club's helper on Cloudflare. The setup guide, Part 14, has the steps.</li>
+      <li>The helper answers only the club's website, and only approved coaches and administrators. It refuses parents and everyone else.</li>
+      <li>It stops at the daily limits above. The helper never allows more than 50 a day for a coach or 400 for the club, whatever is set here.</li>
+      <li>Also set a monthly spending limit on the account that owns the key, so a mistake can't cost much.</li>
+    </ul>
+    ${chk ? `<p class="${chk.ok ? "" : "err"}">${esc(chk.text)}</p>` : ""}
+    <p class="err" hidden></p>
+    <div class="row end"><button type="button" class="btn ghost" data-action="clubCheck" ${c.url ? "" : "disabled"}>Check the helper</button><button class="btn">Save</button></div>
+  </form>`;
+}
+
 async function viewAdmin() {
   if (!S.users) S.users = await B.listUsers();
   const pending = S.users.filter((u) => u.role === "coach" && u.status === "pending");
   const coaches = S.users.filter((u) => u.role !== "parent" && u.status === "approved");
   const parentsIn = (teamId) => S.users.filter((u) => u.role === "parent" && u.status === "approved" && u.teamId === teamId).length;
   const fam = await ensureFamilies();
+  const asks = coaches.flatMap((u) => (u.pendingTeamIds || []).filter((id) => teamById(id) && !teamsOfUser(u).includes(id)).map((id) => ({ u, id })));
   const shown = S.teams.filter(inYear("admin"));
   const years = [...new Set(shown.map((t) => t.year))].sort((a, b) => b - a);
   const now = new Date();
@@ -485,18 +928,25 @@ async function viewAdmin() {
     <div class="card"><h2>Your own team</h2>
       <form data-form="adminTeam" class="row"><select name="teamId"><option value="">— none —</option>${teamOptions(S.profile.teamId)}</select><button class="btn">Save</button></form></div>
 
+    ${clubAiCard()}
+
     <div class="card"><h2>Families</h2>
       <p>${fam.waiting.length ? `<strong>${fam.waiting.length} waiting for approval</strong>` : "Nobody waiting"} · ${fam.invites.length} pre-approved email${fam.invites.length === 1 ? "" : "s"}</p>
       <a class="btn" href="#families">Approve families</a></div>
 
     <div class="card"><h2>Coaches waiting for approval (${pending.length})</h2>
-      ${pending.length ? `<ul class="admin-list">${pending.map((u) => `<li><span><strong>${esc(u.name)}</strong><br><span class="muted">${esc(teamName(u.teamId))}</span></span>
+      ${pending.length ? `<ul class="admin-list">${pending.map((u) => `<li><span><strong>${esc(u.name)}</strong><br><span class="muted">${esc(teamName(u.teamId))} · ${coachCount(u.teamId)}/${MAX_COACHES} coaches</span></span>
         <span class="row"><button class="btn small" data-action="approve" data-uid="${esc(u.uid)}">Approve</button><button class="btn small ghost danger-text" data-action="removeUser" data-uid="${esc(u.uid)}" data-name="${esc(u.name)}">Reject</button></span></li>`).join("")}</ul>`
         : `<p class="muted">Nobody waiting.</p>`}</div>
 
+    ${asks.length ? `<div class="card"><h2>Coaches asking to join another team (${asks.length})</h2>
+      <ul class="admin-list">${asks.map(({ u, id }) => { const full = coachCount(id) >= MAX_COACHES; return `<li><span><strong>${esc(u.name)}</strong><br><span class="muted">${esc(teamName(id))} · ${coachCount(id)}/${MAX_COACHES} coaches${full ? " (full)" : ""}</span></span>
+        <span class="row"><button class="btn small" data-action="approveTeamAsk" data-uid="${esc(u.uid)}" data-id="${esc(id)}" ${full ? "disabled" : ""}>Approve</button><button class="btn small ghost danger-text" data-action="declineTeamAsk" data-uid="${esc(u.uid)}" data-id="${esc(id)}">Decline</button></span></li>`; }).join("")}</ul></div>` : ""}
+
     <div class="card"><h2>Coaches (${coaches.length})</h2>
-      <ul class="admin-list">${coaches.map((u) => `<li><span><strong>${esc(u.name)}</strong>${u.role === "admin" ? ` <span class="chip">admin</span>` : ""}<br><span class="muted">${esc(teamName(u.teamId))}</span></span>
-        ${u.uid !== S.user.uid ? `<button class="btn small ghost danger-text" data-action="removeUser" data-uid="${esc(u.uid)}" data-name="${esc(u.name)}">Remove</button>` : `<span class="muted">you</span>`}</li>`).join("")}</ul></div>
+      <p class="fine">A coach can be on more than one team. Each team can have up to ${MAX_COACHES} coaches.</p>
+      <ul class="admin-list">${coaches.map((u) => `<li><span><strong>${esc(u.name)}</strong>${u.role === "admin" ? ` <span class="chip">admin</span>` : ""}<br><span class="muted">${esc(teamsOfUser(u).filter(teamById).map(teamName).join(", ") || "No team")}</span></span>
+        <span class="row">${u.role === "coach" ? `<button class="btn small ghost" data-action="coachTeams" data-uid="${esc(u.uid)}">Teams</button>` : ""}${u.uid !== S.user.uid ? `<button class="btn small ghost danger-text" data-action="removeUser" data-uid="${esc(u.uid)}" data-name="${esc(u.name)}">Remove</button>` : `<span class="muted">you</span>`}</span></li>`).join("")}</ul></div>
 
     <div class="card"><h2>Teams</h2>
       <form data-form="createTeam" class="row wrap">
@@ -521,10 +971,11 @@ async function viewFamilies() {
     return `${banner({ photo: PHOTOS.admin, title: "Families", small: true })}<div class="card"><h2>No team yet</h2><p>Once the club administrator puts you on a team, families waiting to join it will show here.</p></div>`;
   }
   const { waiting, invites } = await ensureFamilies();
-  const admin = isAdmin();
-  const where = admin ? "any team" : esc(teamName(S.profile.teamId));
-  const teamLine = (id) => (admin ? `<br><span class="muted">${esc(teamName(id))}</span>` : "");
-  return `${banner({ photo: PHOTOS.admin, eyebrow: admin ? "Club administrator" : esc(teamName(S.profile.teamId)), title: "Families", sub: waiting.length ? `${waiting.length} waiting for approval` : "Approve families and pre-approve emails", small: true })}
+  const admin = isAdmin(), mine = myTeamIds(), many = admin || mine.length > 1;
+  const where = admin ? "any team" : mine.map((id) => esc(teamName(id))).join(", ");
+  const teamLine = (id) => (many ? `<br><span class="muted">${esc(teamName(id))}</span>` : "");
+  const pick = admin ? teamOptions(S.profile.teamId) : mine.filter((id) => !teamById(id).retired).map((id) => `<option value="${esc(id)}">${esc(teamName(id))}</option>`).join("");
+  return `${banner({ photo: PHOTOS.admin, eyebrow: admin ? "Club administrator" : mine.length > 1 ? "Your teams" : esc(teamName(mine[0])), title: "Families", sub: waiting.length ? `${waiting.length} waiting for approval` : "Approve families and pre-approve emails", small: true })}
     <div class="card"><h2>Waiting for approval (${waiting.length})</h2>
       <p class="muted">Only approve emails you recognise. If you're not sure, ask the family which email they signed in with.</p>
       ${waiting.length ? `<ul class="admin-list">${waiting.map((u) => `<li><span class="email"><strong>${esc(u.email)}</strong>${teamLine(u.teamId)}</span>
@@ -532,10 +983,10 @@ async function viewFamilies() {
         : `<p class="muted">Nobody waiting.</p>`}</div>
 
     <div class="card"><h2>Pre-approved emails (${invites.length})</h2>
-      <p>Add a family's email before they sign in, and they'll join ${admin ? "the team you pick" : `<strong>${where}</strong>`} straight away, with no waiting. Use the email they sign in with (Google or Microsoft).</p>
+      <p>Add a family's email before they sign in, and they'll join ${many ? "the team you pick" : `<strong>${where}</strong>`} straight away, with no waiting. Use the email they sign in with (Google or Microsoft).</p>
       <form data-form="addInvite" class="row wrap">
         <input name="email" type="email" required maxlength="120" placeholder="family@example.com" autocomplete="off" autocapitalize="none" spellcheck="false">
-        ${admin ? `<select name="teamId" required><option value="">Team…</option>${teamOptions(S.profile.teamId)}</select>` : ""}
+        ${many ? `<select name="teamId" required><option value="">Team…</option>${pick}</select>` : ""}
         <button class="btn">Pre-approve</button>
       </form>
       ${invites.length ? `<ul class="admin-list">${invites.map((i) => `<li><span class="email"><strong>${esc(i.email)}</strong>${teamLine(i.teamId)}</span>
@@ -548,15 +999,59 @@ async function viewMe() {
   await ensureVideos();
   const p = S.profile;
   const roleLabel = { parent: "Parent / carer", coach: "Coach", admin: "Administrator" }[p.role];
+  const mine = myTeamIds();
+  const teamsText = mine.length > 1 ? mine.map(teamName).join(", ") : teamName(p.teamId);
   return `${banner({ photo: PHOTOS.me, eyebrow: roleLabel, title: p.name ? esc(p.name) : "My account", sub: esc(teamName(p.teamId)), small: true })}
+    ${p.role === "coach" && isApproved() ? myTeamsCard() : ""}
+    ${isCoach() ? aiMeCard() : ""}
     <div class="card"><h2>What this site keeps about you</h2>
-      <dl class="facts"><dt>Role</dt><dd>${roleLabel}</dd><dt>Team</dt><dd>${esc(teamName(p.teamId))}</dd>${p.name ? `<dt>Name</dt><dd>${esc(p.name)}</dd>` : ""}<dt>Video ratings</dt><dd>${Object.keys(S.myRatings).length || "None yet"}</dd></dl>
+      <dl class="facts"><dt>Role</dt><dd>${roleLabel}</dd><dt>${mine.length > 1 ? "Teams" : "Team"}</dt><dd>${esc(teamsText)}</dd>${p.name ? `<dt>Name</dt><dd>${esc(p.name)}</dd>` : ""}<dt>Video ratings</dt><dd>${Object.keys(S.myRatings).length || "None yet"}</dd></dl>
       <p class="fine">Your sign-in (Google or Microsoft) is handled by Google's Firebase service, which keeps your email address and sign-in details so you can log in. The club's database above doesn't store them.</p></div>
     ${p.role === "parent" ? `<div class="card"><h2>Change team</h2>
       <p class="fine">${copiesOf(p.teamId).length ? "Moving up with your team? Use the “Move to this team” button on your home page instead, so you don't have to wait." : "Your new team's coach or the club administrator will need to let you in, the same as when you joined."}</p>
       <form data-form="changeTeam" class="row"><select name="teamId" required>${teamOptions(p.teamId)}</select><button class="btn">Ask to join</button></form></div>` : ""}
     <div class="card"><div class="row"><button class="btn ghost" data-action="signOut">Sign out</button>
       ${p.role !== "admin" ? `<button class="btn ghost danger-text" data-action="leave">Remove my registration</button>` : ""}</div></div>`;
+}
+
+// Which AI this browser uses, if any. The key itself stays in the browser.
+function aiMeCard() {
+  const prov = activeProvider(), P = PROVIDERS[prov], key = keyFor(prov);
+  return `<div class="card"><h2>AI assistant</h2>
+    <p>${prov === "club" ? `You're using <strong>Club AI</strong>, paid for by the club, up to ${clubLimit()} requests a day.` : key ? `This browser uses <strong>${esc(P.name)}</strong> with your own ${esc(P.company)} key ${esc(keyHint(key))}.` : "No AI key is saved in this browser."} <a href="#ai-settings">AI settings</a></p>
+    <p class="fine">AI keys stay in the browser they were saved in. They're never saved to the club's database.</p></div>`;
+}
+
+// A coach's teams: pick the home team, stop coaching one, or ask the administrator to join another.
+function myTeamsCard() {
+  const ids = myTeamIds(), home = S.profile.teamId;
+  const pend = (S.profile.pendingTeamIds || []).filter((id) => teamById(id) && !ids.includes(id));
+  const askable = S.teams.some((t) => !t.retired && !ids.includes(t.id) && !pend.includes(t.id));
+  return `<div class="card"><h2>Teams I coach</h2>
+    <p class="fine">A coach can be on more than one team, and each team can have up to ${MAX_COACHES} coaches. Your home team shows first when you open the site.</p>
+    <ul class="admin-list my-teams">${ids.map((id) => `<li><span><a href="#team-${esc(id)}"><strong>${esc(teamName(id))}</strong></a>${id === home ? ` <span class="chip">home</span>` : ""}<br><span class="muted">${coachCount(id)}/${MAX_COACHES} coaches</span></span>
+      <span class="row">${id !== home ? `<button class="btn small ghost" data-action="setHome" data-id="${esc(id)}">Make home</button>` : ""}${ids.length > 1 ? `<button class="btn small ghost danger-text" data-action="leaveTeam" data-id="${esc(id)}" data-name="${esc(teamName(id))}">Stop coaching</button>` : ""}</span></li>`).join("")}</ul>
+    ${pend.length ? `<h3>Waiting for the administrator</h3><ul class="admin-list">${pend.map((id) => `<li><span>${esc(teamName(id))}</span><button class="btn small ghost" data-action="cancelTeamAsk" data-id="${esc(id)}">Cancel</button></li>`).join("")}</ul>` : ""}
+    ${askable && pend.length < 5 ? `<h3>Coach another team</h3><form data-form="askTeam" class="row wrap"><select name="teamId" required><option value="">Choose a team…</option>${coachTeamOptions([...ids, ...pend])}</select><button class="btn">Ask to join</button></form>
+      <p class="fine">The club administrator approves each coach onto a team.</p>` : ""}
+  </div>`;
+}
+
+// Admin: pick every team a coach is on.
+function coachTeamsForm(uid) {
+  const u = S.users.find((x) => x.uid === uid); if (!u) return "";
+  const on = teamsOfUser(u);
+  const teams = S.teams.filter((t) => !t.retired || on.includes(t.id)).sort((a, b) => b.year - a.year || byName(a, b));
+  return `<form data-form="coachTeams" data-uid="${esc(uid)}" class="dlg-body stack">
+    <h2>${esc(u.name)}'s teams</h2>
+    <p class="fine">Tick every team ${esc(u.name)} coaches. Each team can have up to ${MAX_COACHES} coaches.</p>
+    <fieldset class="checks team-picks"><legend>Teams</legend>${teams.map((t) => {
+      const n = coachCount(t.id), mine = on.includes(t.id), full = n >= MAX_COACHES && !mine;
+      return `<label class="${full ? "full" : ""}"><input type="checkbox" name="t" value="${esc(t.id)}" ${mine ? "checked" : ""} ${full ? "disabled" : ""}> ${esc(teamName(t.id))} · ${n}/${MAX_COACHES}${full ? " (full)" : ""}</label>`;
+    }).join("")}</fieldset>
+    <p class="err" hidden></p>
+    <div class="row end"><button type="button" class="btn ghost" data-action="closeDialog">Cancel</button><button class="btn">Save</button></div>
+  </form>`;
 }
 
 // ---------------- dialogs (forms) ----------------
@@ -579,14 +1074,31 @@ function copyTeamForm(teamId) {
   </form>`;
 }
 
+// One training session in the week form. Picking a skill for an empty session fills in a club idea.
+// "Passing and shooting", from the skills picked for the week's sessions.
+function autoHeadline(f) {
+  const ks = [...new Set([...f.querySelectorAll("select[name=ss]")].map((x) => x.value).filter(Boolean))];
+  return ks.map((k, i) => (i ? skillLabel(k).toLowerCase() : skillLabel(k))).join(ks.length > 2 ? ", " : " and ").slice(0, 80);
+}
+const sessionEdit = (x, i) => `<fieldset class="session-edit"><legend>Training ${i + 1}</legend>
+      <div class="row wrap"><label>Day or name<input name="sn" maxlength="30" value="${esc(x.name || `Training ${i + 1}`)}" placeholder="e.g. Tuesday"></label><label>Main skill<select name="ss" data-change="sessionSkill">${skillOptions(x.skill, true)}</select></label><label>Also work on<select name="ss2" data-change="sessionSkill2">${secondaryOptions(x.skill2 || "")}</select></label></div>
+      <label>Focus<input name="sf" maxlength="80" value="${esc(x.focus || "")}" placeholder="e.g. Passing and moving"></label>
+      <label>What we'll work on<textarea name="sno" rows="2" maxlength="600">${esc(x.notes || "")}</textarea></label>
+      ${aiHelpBtn("session", "Write the session plan")}</fieldset>`;
 function weekForm(teamId, w) {
-  w = w || { weekOf: mondayOf(todayStr()), title: "", skill: "", notes: "", links: [] };
+  const known = S.teamCache[teamId]?.weeks || [];
+  w = w || { weekOf: nextFreeMonday(known), title: "", skill: "", notes: "", links: [] };
   const links = (w.links && w.links.length ? w.links : [{ title: "", url: "" }]);
+  const sess = weekSessions(w).slice(0, 3);
+  if (!sess.length) sess.push({ name: "Training 1", focus: "", skill: w.skill || "", notes: "" });
+  while (sess.length < 2) sess.push({ name: `Training ${sess.length + 1}`, focus: "", skill: "", notes: "" });
   return `<form data-form="week" data-team="${esc(teamId)}" data-id="${esc(w.id || "")}" class="dlg-body stack">
     <h2>${w.id ? "Edit week" : "Add a week"}</h2>
     <label>Which week? (pick any day in it)<input type="date" name="weekOf" required value="${esc(w.weekOf)}"></label>
-    <label>This week's focus<input name="title" required maxlength="80" value="${esc(w.title)}" placeholder="e.g. Shooting"></label>
-    <label>Skill (links the week to matching home videos)<select name="skill">${skillOptions(w.skill, true)}</select></label>
+    <label>This week's headline<input name="title" maxlength="80" value="${esc(w.title)}" placeholder="e.g. Passing and shooting"></label>
+    <p class="fine">Pick a skill for each training session and we'll fill in a club idea you can change. Leave a session empty if you don't need it.</p>
+    <div id="session-rows" class="stack">${sess.map(sessionEdit).join("")}</div>
+    ${sess.length < 3 ? `<button type="button" class="btn small ghost" data-action="addSession">+ Another session</button>` : ""}
     <label>Message for parents and players<textarea name="notes" rows="5" maxlength="3000" placeholder="What we're working on and what to try at home">${esc(w.notes)}</textarea></label>
     <fieldset class="links-edit"><legend>Clips to watch (YouTube, Facebook, Instagram…)</legend>
       <div id="link-rows">${links.map(linkRow).join("")}</div>
@@ -672,7 +1184,7 @@ function teamHead(t, tab, actions = "") {
 
 function planSummary(teamId, plan) {
   const editor = canEditTeam(teamId);
-  if (!plan) return `<div class="card plan-sum"><p class="muted">The season plan hasn't been posted yet.</p>${editor ? `<a class="btn" href="#planedit-${esc(teamId)}">Write the season plan</a>` : ""}</div>`;
+  if (!plan) return `<div class="card plan-sum"><p class="muted">The season plan hasn't been posted yet.</p>${editor ? `<div class="row wrap"><a class="btn" href="#start">Start from a club template</a><a class="btn ghost" href="#planedit-${esc(teamId)}">Write it yourself</a></div>` : ""}</div>`;
   const p = normPlan(plan);
   const plural = (n, w) => `${n} ${w}${n > 1 ? "s" : ""}`;
   const bits = [
@@ -836,6 +1348,7 @@ async function viewPlanEdit(teamId) {
       <label>A message from the coaches<textarea rows="4" maxlength="${TEXT_MAX}" data-bind="message">${esc(p.message)}</textarea></label>
       <label>What we'll work on this season<textarea rows="4" maxlength="${TEXT_MAX}" data-bind="goals">${esc(p.goals)}</textarea></label>
       <label>How parents can help<textarea rows="3" maxlength="${TEXT_MAX}" data-bind="parentTips">${esc(p.parentTips)}</textarea></label>
+      ${aiHelpBtn("planIntro", "Write these three")}
     </article>
 
     <article class="card stack">
@@ -864,6 +1377,7 @@ async function viewPlanEdit(teamId) {
     <article class="card stack">
       <h2>4. What we expect from each role</h2>
       <p class="fine">For the ${esc(f.formation)}${p.formations.length > 1 ? ` (${esc(formTitle(f, E.fi))})` : ""}. Write in plain words for kids and parents: with the ball, without the ball, and when we lose it. You can rename a role if you call it something else.</p>
+      ${aiHelpBtn("formation", `Write the ${f.formation} text for every role`)}
       ${positions.map((x) => `<div class="role-edit" data-role-focus="${esc(x.key)}">
         <div class="row wrap"><span class="abbr">${esc(x.abbr)}</span><input aria-label="Role name" maxlength="40" data-bind="formations.${E.fi}.roles.${esc(x.key)}.name" value="${esc(f.roles[x.key]?.name || "")}" placeholder="${esc(x.auto)}"></div>
         <textarea rows="3" maxlength="${ROLE_MAX}" data-bind="formations.${E.fi}.roles.${esc(x.key)}.text" placeholder="What we expect from this player">${esc(f.roles[x.key]?.text || "")}</textarea>
@@ -1034,6 +1548,11 @@ function setFormation(v) {
 async function afterChange(msg) { if (msg) toast(msg); await render(); }
 
 const actions = {
+  copyPrompt: async (el) => {
+    const pre = document.getElementById("prompt-" + el.dataset.key); if (!pre) return;
+    try { await navigator.clipboard.writeText(pre.textContent); toast("Copied. Paste it into your AI assistant."); }
+    catch { const r = document.createRange(); r.selectNodeContents(pre); const s = getSelection(); s.removeAllRanges(); s.addRange(r); toast("Selected. Press copy on your device."); }
+  },
   reload: async () => { await loadSession(); render(); },
   signIn: async (el) => { try { await B.signIn(el.dataset.provider); } catch (e) { fail(e); } },
   signOut: async () => { await B.signOut(); location.hash = "#home"; },
@@ -1058,6 +1577,95 @@ const actions = {
   deleteWeek: async (el) => {
     if (!(await confirmBox("Delete this week's post?", "Delete"))) return;
     try { await B.deleteWeek(el.dataset.team, el.dataset.id); delete S.teamCache[el.dataset.team]; afterChange("Week deleted"); } catch (e) { fail(e); }
+  },
+  aiHelp: async (el) => {
+    const run = AI_HELP[el.dataset.kind]; if (!run || el.disabled) return;
+    const old = el.textContent; el.disabled = true; el.textContent = `Asking ${aiName()}…`;
+    try {
+      const done = await run(el);
+      if (done) { if (el.dataset.kind !== "session") await render(); toast("Done. Check it, change anything you like, then save."); }
+    } catch (e) { toast(e.message, true); }
+    finally { if (el.isConnected) { el.disabled = false; el.textContent = old; } }
+  },
+  clubCheck: async () => {
+    if (!isAdmin()) return;
+    S.clubCheck = { ok: true, text: "Checking…" }; await render();
+    try {
+      const u = await clubUsage();
+      S.clubCheck = { ok: true, text: `The helper is working. Today the club has used ${u.club ?? "?"} of ${u.perDay ?? "?"} requests, and you've used ${u.mine} of ${u.perCoach}.` };
+    } catch (e) { S.clubCheck = { ok: false, text: e.message }; }
+    render();
+  },
+  aiOpenSettings: (el) => {
+    const f = el.closest("form"); if (f?.dataset.form === "aiAsk") readAiForm(f);
+    S.aiBack = location.hash; location.hash = "#ai-settings";
+  },
+  aiForgetKey: async (el) => {
+    const P = PROVIDERS[el.dataset.provider]; if (!P) return;
+    if (!(await confirmBox(`Remove your ${P.company} API key from this browser?`, "Remove"))) return;
+    forgetKey(el.dataset.provider); toast("Key removed"); render();
+  },
+  aiForgetAll: async () => {
+    if (!(await confirmBox("Remove all your AI keys and AI settings from this browser?", "Remove all"))) return;
+    forgetAll(); toast("AI keys removed from this browser"); render();
+  },
+  askMyAI: async (el) => {
+    const key = el.dataset.key, pre = document.getElementById("prompt-" + key); if (!pre) return;
+    const A = (S.promptAnswers ||= {});
+    A[key] = { busy: true };
+    await render();
+    try {
+      const text = await askAI({ system: "You help volunteer junior football (soccer) coaches in Australia. Write in Australian English, but always spell \"practice\" with a c. Keep it practical, safe and age-appropriate. Use plain text with short headings and lists, not tables.", user: pre.textContent, maxTokens: 8000 });
+      A[key] = { text: text.trim() || "The AI sent back an empty answer. Please try again." };
+    } catch (e) { A[key] = { err: e.message }; }
+    await render();
+    document.getElementById("answer-" + key)?.scrollIntoView({ behavior: "smooth", block: "nearest" });
+  },
+  copyAnswer: async (el) => {
+    const t = S.promptAnswers?.[el.dataset.key]?.text; if (!t) return;
+    try { await navigator.clipboard.writeText(t); toast("Answer copied"); } catch { toast("Couldn't copy. Please try again.", true); }
+  },
+  clearAnswer: (el) => { if (S.promptAnswers) delete S.promptAnswers[el.dataset.key]; render(); },
+  moveWeek: async (el) => {
+    const list = el.dataset.list, from = +el.dataset.pos, dir = +el.dataset.dir;
+    await moveWeek(list, from, from + dir);
+    document.querySelector(`[data-reorder="${list}"] [data-pos="${from + dir}"] [data-dir="${dir}"]:not(:disabled)`)?.focus()
+      || document.querySelector(`[data-reorder="${list}"] [data-pos="${from + dir}"] .icon-btn:not(:disabled)`)?.focus();
+  },
+  aiCopy: async (el) => {
+    const u = readAiForm(el.closest("form")), team = teamById(u.teamId);
+    try { await navigator.clipboard.writeText(copyablePrompt(aiPromptInfo(u, team))); toast("Copied. Paste it into your AI chat."); }
+    catch { toast("Couldn't copy. Please try again.", true); }
+  },
+  aiRead: (el) => {
+    const u = readAiForm(el.closest("form"));
+    try { u.result = readPlanReply(u.reply); u.weekOrder = null; u.err = ""; }
+    catch (e) { u.result = null; u.err = e.message; }
+    render().then(() => document.getElementById("ai-review")?.scrollIntoView({ behavior: "smooth" }));
+  },
+  aiDiscard: () => { if (S.aiUI) { S.aiUI.result = null; S.aiUI.reply = ""; } render(); },
+  aiAdd: async (el) => {
+    const u = S.aiUI; if (!u?.result) return;
+    if (!canEditTeam(u.teamId)) return toast("You can only add weeks to your own team.", true);
+    el.disabled = true;
+    try {
+      const { weeks } = await ensureTeam(u.teamId);
+      const first = u.from || nextFreeMonday(weeks);
+      let added = 0;
+      for (const w of aiWeeks(u, first)) {
+        if (weeks.some((x) => x.weekOf === w.weekOf) || !w.sessions.length) continue;
+        await B.saveWeek(u.teamId, null, w); added++;
+      }
+      const teamId = u.teamId;
+      delete S.teamCache[teamId]; S.aiUI = { teamId, request: u.request };
+      location.hash = `#team-${teamId}`;
+      toast(`${added} week${added === 1 ? "" : "s"} added. You can edit anything.`);
+    } catch (e) { el.disabled = false; fail(e); }
+  },
+  addSession: (el) => {
+    const rows = document.getElementById("session-rows"), n = rows.querySelectorAll(".session-edit").length;
+    if (n < 3) rows.insertAdjacentHTML("beforeend", sessionEdit({ name: `Training ${n + 1}` }, n));
+    if (n + 1 >= 3) el.remove();
   },
   addLinkRow: () => document.getElementById("link-rows").insertAdjacentHTML("beforeend", linkRow()),
   removeLinkRow: (el) => el.closest(".link-row").remove(),
@@ -1125,7 +1733,34 @@ const actions = {
     try { await B.deleteVideo(el.dataset.id); S.videos = null; afterChange("Video deleted"); } catch (e) { fail(e); }
   },
   approve: async (el) => {
+    const u = S.users?.find((x) => x.uid === el.dataset.uid);
+    if (u && coachCount(u.teamId) >= MAX_COACHES) return toast(`${teamName(u.teamId)} already has ${MAX_COACHES} coaches. Remove one first, or ask this coach to pick another team.`, true);
     try { await B.updateProfile(el.dataset.uid, { status: "approved" }); await refreshBasics(); afterChange("Coach approved"); } catch (e) { fail(e); }
+  },
+  approveTeamAsk: async (el) => {
+    const u = S.users.find((x) => x.uid === el.dataset.uid), id = el.dataset.id;
+    if (coachCount(id) >= MAX_COACHES) return toast(`${teamName(id)} already has ${MAX_COACHES} coaches.`, true);
+    try {
+      await B.updateProfile(u.uid, { teamIds: [...new Set([...teamsOfUser(u), id])], pendingTeamIds: (u.pendingTeamIds || []).filter((x) => x !== id) });
+      await refreshBasics(); afterChange(`${u.name} added to ${teamName(id)}`);
+    } catch (e) { fail(e); }
+  },
+  declineTeamAsk: async (el) => {
+    const u = S.users.find((x) => x.uid === el.dataset.uid);
+    try { await B.updateProfile(u.uid, { pendingTeamIds: (u.pendingTeamIds || []).filter((x) => x !== el.dataset.id) }); await refreshBasics(); afterChange("Request declined"); } catch (e) { fail(e); }
+  },
+  coachTeams: (el) => openDialog(coachTeamsForm(el.dataset.uid)),
+  setHome: async (el) => {
+    try { await B.updateProfile(S.user.uid, { teamId: el.dataset.id, teamIds: myTeamIds() }); await refreshBasics(); afterChange(`${teamName(el.dataset.id)} is now your home team`); } catch (e) { fail(e); }
+  },
+  leaveTeam: async (el) => {
+    if (!(await confirmBox(`Stop coaching ${el.dataset.name}? You won't be able to edit it any more. The club administrator can add you back.`, "Stop coaching"))) return;
+    const rest = myTeamIds().filter((x) => x !== el.dataset.id);
+    const home = rest.includes(S.profile.teamId) ? S.profile.teamId : rest[0];
+    try { await B.updateProfile(S.user.uid, { teamId: home, teamIds: rest }); await refreshBasics(); S.teamCache = {}; afterChange(`You've stopped coaching ${el.dataset.name}`); } catch (e) { fail(e); }
+  },
+  cancelTeamAsk: async (el) => {
+    try { await B.updateProfile(S.user.uid, { pendingTeamIds: (S.profile.pendingTeamIds || []).filter((x) => x !== el.dataset.id) }); await refreshBasics(); afterChange("Request cancelled"); } catch (e) { fail(e); }
   },
   removeUser: async (el) => {
     if (!(await confirmBox(`Remove ${el.dataset.name}? They'll lose coach access and would need to register again.`))) return;
@@ -1140,7 +1775,11 @@ const actions = {
   },
   moveToTeam: async (el) => {
     if (!(await confirmBox(`Move to ${el.dataset.name}? It becomes your team on the home page. You can still look at your old team from the Teams page.`, "Move"))) return;
-    try { await B.changeTeam(el.dataset.id); await refreshBasics(); location.hash = "#home"; afterChange(`Moved to ${el.dataset.name}`); } catch (e) { fail(e); }
+    try {
+      if (S.profile.role === "coach" && el.dataset.from) await B.updateProfile(S.user.uid, moveCoachPatch(el.dataset.from, el.dataset.id));
+      else await B.changeTeam(el.dataset.id);
+      await refreshBasics(); S.teamCache = {}; location.hash = "#home"; afterChange(`Moved to ${el.dataset.name}`);
+    } catch (e) { fail(e); }
   },
   deleteTeam: async (el) => {
     if (!(await confirmBox(`Delete ${el.dataset.name}? Its season plan and weekly posts are deleted too. Parents on this team will be asked to choose a new team.`, "Delete team"))) return;
@@ -1164,6 +1803,36 @@ const actions = {
 };
 
 const changes = {
+  // Fill an empty session from the club's ideas for that skill, and the headline if it's empty.
+  // Add the tip for the "also work on" focus to an empty session note.
+  sessionSkill2: (el) => {
+    const fs = el.closest(".session-edit"), notes = fs?.querySelector("[name=sno]"); if (!notes || !el.value) return;
+    const tip = SECONDARY.find((x) => x.key === el.value);
+    if (tip && !notes.value.includes(tip.tip)) notes.value = [notes.value.trim(), `${tip.label}: ${tip.tip}`].filter(Boolean).join(" ").slice(0, 600);
+  },
+  sessionSkill: (el) => {
+    const fs = el.closest(".session-edit"), f = el.closest("form"); if (!fs || !f || !el.value) return;
+    const focus = fs.querySelector("[name=sf]"), notes = fs.querySelector("[name=sno]");
+    const level = START_LEVELS.some((l) => l.key === savedStarter().level) ? savedStarter().level : "beginner";
+    const n = [...f.querySelectorAll("select[name=ss]")].filter((x) => x !== el && x.value === el.value).length;
+    const idea = sessionIdea(level, el.value, n);
+    if (idea && !focus.value.trim()) focus.value = idea.focus;
+    if (idea && !notes.value.trim()) notes.value = idea.notes;
+    const title = f.querySelector("[name=title]");
+    if (title && (!title.value.trim() || title.value === title.dataset.auto)) title.value = title.dataset.auto = autoHeadline(f);
+  },
+  aiUI: (el) => { const f = el.closest("form"); if (!f) return; readAiForm(f); render(); },
+  startUI: (el) => {
+    const f = el.closest("form"); if (!f) return;
+    readStartForm(f); render();
+  },
+  aiProvider: (el) => { setProvider(el.value); render(); },
+  promptUI: (el) => {
+    const u = (S.promptUI ||= {});
+    u[el.name] = el.name === "minutes" || el.name === "players" ? +el.value : el.value;
+    S.promptAnswers = null;
+    render();
+  },
   previewAs: (el) => { location.hash = "#home"; B.previewSwitch(el.value); },
   roleToggle: (el) => {
     const coach = el.form.elements["role"].value === "coach";
@@ -1235,17 +1904,37 @@ const forms = {
     if (!(year >= old.year && year <= 2100)) throw new Error(`Please pick ${old.year} or a later year.`);
     if (S.teams.some((t) => t.year === year && t.name.toLowerCase() === name.toLowerCase())) throw new Error("That team already exists for that year.");
     const moveMe = !isAdmin() && !!f.elements["moveMe"]?.checked;
-    const id = await B.copyTeam(from, { name, year, plan: f.elements["plan"].checked, weeks: f.elements["weeks"].checked, moveMe });
+    const id = await B.copyTeam(from, { name, year, plan: f.elements["plan"].checked, weeks: f.elements["weeks"].checked, moveMe: false });
+    if (moveMe) await B.updateProfile(S.user.uid, moveCoachPatch(from, id));
     await refreshBasics(); S.teamCache = {}; closeDialog();
     location.hash = moveMe ? "#home" : `#team-${id}`;
     toast(`${name} (${year}) is ready`);
   },
   addInvite: async (f) => {
     const email = f.elements["email"].value.trim().toLowerCase();
-    const teamId = isAdmin() ? f.elements["teamId"].value : S.profile.teamId;
+    const mine = myTeamIds();
+    const teamId = isAdmin() || mine.length > 1 ? f.querySelector('[name="teamId"]').value : mine[0];
+    if (!isAdmin() && teamId && !mine.includes(teamId)) throw new Error("You can only pre-approve families for your own teams.");
     if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) throw new Error("That doesn't look like an email address.");
     if (!teamId) throw new Error("Please choose a team.");
     await B.addInvite(email, teamId); S.families = null; f.reset(); render(); toast("Pre-approved");
+  },
+  askTeam: async (f) => {
+    const id = f.querySelector('[name="teamId"]').value;
+    if (!id) throw new Error("Please choose a team.");
+    if (coachCount(id) >= MAX_COACHES) throw new Error(`${teamName(id)} already has ${MAX_COACHES} coaches.`);
+    const pend = [...new Set([...(S.profile.pendingTeamIds || []).filter(teamById), id])];
+    await B.updateProfile(S.user.uid, { pendingTeamIds: pend }); await refreshBasics(); render(); toast("Asked. The club administrator will approve it.");
+  },
+  coachTeams: async (f) => {
+    const u = S.users.find((x) => x.uid === f.dataset.uid);
+    const ids = [...f.querySelectorAll('input[name="t"]')].filter((i) => i.checked).map((i) => i.value);
+    if (!ids.length) throw new Error("Tick at least one team. To take away all of a coach's teams, remove the coach instead.");
+    const full = ids.find((id) => !teamsOfUser(u).includes(id) && coachCount(id) >= MAX_COACHES);
+    if (full) throw new Error(`${teamName(full)} already has ${MAX_COACHES} coaches.`);
+    const home = ids.includes(u.teamId) ? u.teamId : ids[0];
+    await B.updateProfile(u.uid, { teamId: home, teamIds: ids, pendingTeamIds: (u.pendingTeamIds || []).filter((x) => !ids.includes(x)) });
+    await refreshBasics(); S.teamCache = {}; closeDialog(); render(); toast("Teams saved");
   },
   adminTeam: async (f) => { await B.updateProfile(S.user.uid, { teamId: f.elements["teamId"].value }); await refreshBasics(); toast("Saved"); },
   createTeam: async (f) => {
@@ -1260,13 +1949,89 @@ const forms = {
     delete S.teamCache[teamId]; E = null;
     location.hash = `#plan-${teamId}`; toast("Season plan saved");
   },
+  starter: async (f) => {
+    const v = (n) => f.querySelector(`[name="${n}"]`);
+    const teamId = v("teamId").value;
+    if (!canEditTeam(teamId)) throw new Error("You can only add starter content to your own team.");
+    const age = v("age").value, level = f.querySelector("input[name=level]:checked")?.value || "beginner";
+    const addPlan = v("addPlan").checked, addWeeks = v("addWeeks").checked;
+    if (!AGE_GROUPS.includes(age)) throw new Error("Please choose an age group.");
+    if (!addPlan && !addWeeks) throw new Error("Tick the season plan, the weekly focus, or both.");
+    const { weeks } = await ensureTeam(teamId);
+    if (addPlan) {
+      const built = buildPlan(age, level, { positionsOf: (fm, form) => positionsFor(parseFormation(form, fm)), grid: gridSize });
+      await B.savePlan(teamId, cleanPlan(normPlan(built)));
+    }
+    let added = 0, nW = 0, perWeek = 2;
+    if (addWeeks) {
+      const u = readStartForm(f);
+      nW = WEEK_CHOICES.includes(u.weeks) ? u.weeks : 4;
+      perWeek = [1, 2, 3].includes(u.perWeek) ? u.perWeek : 2;
+      const from = mondayOf(v("from")?.value || nextFreeMonday(weeks));
+      const raw = buildWeeks(age, level, from, addDays, { weeks: nW, perWeek, picks: u.order === "mine" ? u.picks : null, picks2: u.order === "mine" ? u.picks2 : null, labelOf: skillLabel, start: weeks.length });
+      const built = inOrder(raw, orderOf(u.weekOrder, raw.length), from);
+      for (const w of built) {
+        if (weeks.some((x) => x.weekOf === w.weekOf)) continue;
+        await B.saveWeek(teamId, null, w); added++;
+      }
+      if (!added) throw new Error("Those weeks already have posts. Pick a later first week.");
+    }
+    try { localStorage.setItem(STARTER_KEY, JSON.stringify({ age, level, ...(addWeeks ? { weeks: nW, perWeek } : {}) })); } catch {}
+    delete S.teamCache[teamId]; S.startUI = null;
+    location.hash = `#team-${teamId}`;
+    toast([addPlan ? "Season plan added" : "", addWeeks ? `${added} week${added === 1 ? "" : "s"} added` : ""].filter(Boolean).join(" and ") + ". You can edit anything.");
+  },
+  clubAI: async (f) => {
+    if (!isAdmin()) throw new Error("Only the club administrator can change Club AI.");
+    const enabled = f.querySelector("[name=enabled]").checked;
+    const url = f.querySelector("[name=url]").value.trim().replace(/\/+$/, "");
+    const perCoach = parseInt(f.querySelector("[name=perCoach]").value, 10), perDay = parseInt(f.querySelector("[name=perDay]").value, 10);
+    if (url && (url.length > 200 || !HELPER_URL.test(url))) throw new Error("The helper address should look like https://lusc-club-ai.your-name.workers.dev");
+    if (enabled && !url) throw new Error("Add the helper's address before switching Club AI on.");
+    if (!(perCoach >= 1 && perCoach <= 50)) throw new Error("Requests for each coach should be between 1 and 50.");
+    if (!(perDay >= 1 && perDay <= 400)) throw new Error("Requests for the whole club should be between 1 and 400.");
+    await B.saveAiConfig({ enabled, url, perCoach, perDay });
+    await loadClubAI(); S.clubCheck = null;
+    toast(enabled ? "Club AI is on" : "Club AI settings saved");
+  },
+  aiKey: async (f) => {
+    const prov = f.dataset.provider, P = PROVIDERS[prov]; if (!P) return;
+    const k = f.querySelector("[name=apiKey]").value.trim(), m = f.querySelector("[name=model]").value.trim();
+    if (k || !keyFor(prov)) { const bad = checkKey(prov, k); if (bad) throw new Error(bad); }
+    const badM = checkModel(m); if (badM) throw new Error(badM);
+    if (k) saveKey(prov, k);
+    setModel(prov, m); setProvider(prov);
+    toast(k ? `${P.company} key saved in this browser` : "Saved");
+    if (S.aiBack && /^#(ai|ai-.+|prompts)$/.test(S.aiBack)) { const b = S.aiBack; S.aiBack = ""; location.hash = b; }
+  },
+  aiAsk: async (f) => {
+    const u = readAiForm(f), team = teamById(u.teamId);
+    if (!canEditTeam(u.teamId)) throw new Error("You can only plan weeks for your own team.");
+    if (!canAsk()) throw new Error("Add your AI key in AI settings first, or use copy and paste.");
+    u.busy = true; u.err = ""; await render();
+    try { u.result = await askForPlan(aiPromptInfo(u, team)); u.weekOrder = null; }
+    catch (e) { u.result = null; u.err = e.message; }
+    finally { u.busy = false; }
+    await render();
+    document.getElementById("ai-review")?.scrollIntoView({ behavior: "smooth" });
+  },
   week: async (f) => {
     const teamId = f.dataset.team, id = f.dataset.id || null;
     const links = [...f.querySelectorAll(".link-row")].map((r) => ({ title: r.querySelector("[name=lt]").value.trim(), url: r.querySelector("[name=lu]").value.trim() })).filter((l) => l.url);
     const bad = links.find((l) => !safeUrl(l.url));
     if (bad) throw new Error(`This link needs to start with https:// — ${bad.url}`);
     if (links.length > 12) throw new Error("Please keep it to 12 links or fewer.");
-    await B.saveWeek(teamId, id, { weekOf: mondayOf(f.elements["weekOf"].value), title: f.elements["title"].value.trim(), skill: f.elements["skill"].value, notes: f.elements["notes"].value.trim(), links: links.map((l) => ({ title: l.title, url: safeUrl(l.url) })) });
+    const sessions = [...f.querySelectorAll(".session-edit")].slice(0, 3).map((fs, i) => ({
+      name: fs.querySelector("[name=sn]").value.trim().slice(0, 30) || `Training ${i + 1}`,
+      focus: fs.querySelector("[name=sf]").value.trim().slice(0, 80),
+      skill: fs.querySelector("[name=ss]").value,
+      skill2: secondaryLabel(fs.querySelector("[name=ss2]")?.value) ? fs.querySelector("[name=ss2]").value : "",
+      notes: fs.querySelector("[name=sno]").value.trim().slice(0, 600),
+    })).filter((x) => x.focus || x.skill || x.notes).map(({ skill2, ...x }) => (skill2 ? { ...x, skill2 } : x));
+    const skill = sessions.find((x) => x.skill)?.skill || "";
+    const title = f.querySelector("[name=title]").value.trim() || autoHeadline(f) || sessions.find((x) => x.focus)?.focus || "";
+    if (!title) throw new Error("Please give the week a headline, or pick a skill for a session.");
+    await B.saveWeek(teamId, id, { weekOf: mondayOf(f.querySelector("[name=weekOf]").value), title, skill, sessions, notes: f.querySelector("[name=notes]").value.trim(), links: links.map((l) => ({ title: l.title, url: safeUrl(l.url) })) });
     delete S.teamCache[teamId]; closeDialog(); toast("Week saved");
   },
   video: async (f) => {
@@ -1287,6 +2052,40 @@ document.addEventListener("change", (e) => {
   const el = e.target.closest("[data-change]");
   if (el && changes[el.dataset.change]) changes[el.dataset.change](el);
 });
+// Move a week in a reorderable list ("start" is Quick start, "ai" is the AI's plan).
+async function moveWeek(list, from, to) {
+  const f = document.querySelector(list === "start" ? 'form[data-form="starter"]' : 'form[data-form="aiAsk"]');
+  const u = list === "start" ? (f ? readStartForm(f) : S.startUI) : (f ? readAiForm(f) : S.aiUI);
+  const order = u?.weekOrder; if (!order || to < 0 || to >= order.length || from === to) return;
+  const [x] = order.splice(from, 1); order.splice(to, 0, x);
+  await render();
+}
+// Drag a week by its handle. Pointer events work with a mouse, a finger or a pen.
+let drag = null;
+const clearDrag = () => { document.querySelectorAll(".pick-week.dragging, .pick-week.drop-target").forEach((x) => x.classList.remove("dragging", "drop-target")); drag = null; };
+document.addEventListener("pointerdown", (e) => {
+  const h = e.target.closest?.(".drag-handle"); if (!h) return;
+  const li = h.closest("[data-pos]"), list = li?.closest("[data-reorder]"); if (!li || !list) return;
+  e.preventDefault();
+  drag = { list, from: +li.dataset.pos, to: +li.dataset.pos, id: e.pointerId };
+  try { h.setPointerCapture(e.pointerId); } catch {}
+  li.classList.add("dragging");
+});
+document.addEventListener("pointermove", (e) => {
+  if (!drag || e.pointerId !== drag.id) return;
+  if (e.clientY < 70) scrollBy(0, -14); else if (e.clientY > innerHeight - 70) scrollBy(0, 14);
+  const over = document.elementFromPoint(e.clientX, e.clientY)?.closest?.("[data-pos]");
+  if (!over || !drag.list.contains(over)) return;
+  drag.to = +over.dataset.pos;
+  drag.list.querySelectorAll("[data-pos]").forEach((x) => x.classList.toggle("drop-target", +x.dataset.pos === drag.to && drag.to !== drag.from));
+});
+document.addEventListener("pointerup", (e) => {
+  if (!drag || e.pointerId !== drag.id) return;
+  const { list, from, to } = drag; clearDrag();
+  if (from !== to) moveWeek(list.dataset.reorder, from, to);
+});
+document.addEventListener("pointercancel", () => drag && clearDrag());
+
 document.addEventListener("submit", async (e) => {
   const f = e.target.closest("form[data-form]");
   if (!f || !forms[f.dataset.form]) return;

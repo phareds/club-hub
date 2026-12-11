@@ -10,6 +10,8 @@ export const SKILLS = [
   { key: "goalkeeping", label: "Goalkeeping" },
   { key: "fitness", label: "Fitness & agility" },
   { key: "fun", label: "Fun games" },
+  { key: "patterns", label: "Patterns of play" },
+  { key: "formation", label: "Formation and structure" },
 ];
 export const LEVELS = [
   { key: "beginner", label: "Beginner" },

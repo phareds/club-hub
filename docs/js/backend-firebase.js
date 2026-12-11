@@ -53,6 +53,15 @@ export async function getSetup() {
   const s = await F.getDoc(F.doc(db, "config", "setup"));
   return s.exists() ? s.data() : null;
 }
+// Club AI: the administrator's switch, helper address and daily limits. The key itself lives only in the helper.
+export async function getAiConfig() {
+  try { const s = await F.getDoc(F.doc(db, "config", "ai")); return s.exists() ? s.data() : null; } catch { return null; }
+}
+export const saveAiConfig = ({ enabled, url, perCoach, perDay }) =>
+  F.setDoc(F.doc(db, "config", "ai"), { enabled, url, perCoach, perDay, updatedAt: F.serverTimestamp() });
+// A short-lived sign-in token, so the Club AI helper can check who is asking.
+export const idToken = () => (me() ? me().getIdToken() : Promise.resolve(""));
+
 export async function claimAdmin(name) {
   const b = F.writeBatch(db);
   b.set(F.doc(db, "users", me().uid), { role: "admin", status: "approved", teamId: "", name, createdAt: F.serverTimestamp() });
@@ -85,8 +94,11 @@ export async function createProfile({ role, teamId, name }) {
 }
 export const updateProfile = (uid, patch) => F.updateDoc(F.doc(db, "users", uid), patch);
 export async function deleteProfile(uid) {
-  if (uid === me().uid) await F.deleteDoc(F.doc(db, "myRatings", uid)).catch(() => {});
-  await F.deleteDoc(F.doc(db, "users", uid));
+  // Remove the profile and, when it's your own, your video votes, in one save.
+  const b = F.writeBatch(db);
+  b.delete(F.doc(db, "users", uid));
+  if (uid === me().uid) b.delete(F.doc(db, "myRatings", uid));
+  await b.commit();
 }
 export async function listCoaches() {
   const [c, a] = await Promise.all([
@@ -240,12 +252,14 @@ export async function deleteVideo(id) {
 }
 export async function getMyRatings() {
   const s = await F.getDoc(F.doc(db, "myRatings", me().uid));
-  return s.exists() ? s.data() : {};
+  const d = s.exists() ? s.data() : {};
+  delete d.last;
+  return d;
 }
 export async function rateVideo(videoId, newValue, oldValue) {
   if (newValue === oldValue) return;
   const b = F.writeBatch(db);
-  b.set(F.doc(db, "myRatings", me().uid), { [videoId]: newValue || F.deleteField() }, { merge: true });
+  b.set(F.doc(db, "myRatings", me().uid), { [videoId]: newValue || F.deleteField(), last: videoId }, { merge: true });
   const change = {};
   if (oldValue) change[oldValue] = F.increment(-1);
   if (newValue) change[newValue] = F.increment(1);

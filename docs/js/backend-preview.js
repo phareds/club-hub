@@ -21,7 +21,8 @@ function sampleData() {
     },
     users: {
       "u-admin": { role: "admin", status: "approved", teamId: "t1", name: "Coach Alex (admin)" },
-      "u-coach": { role: "coach", status: "approved", teamId: "t2", name: "Coach Sam" },
+      "u-coach": { role: "coach", status: "approved", teamId: "t2", teamIds: ["t2", "t3"], name: "Coach Sam" },
+      "u-coach2": { role: "coach", status: "approved", teamId: "t1", teamIds: ["t1"], pendingTeamIds: ["t2"], name: "Coach Pat" },
       "u-pending": { role: "coach", status: "pending", teamId: "t3", name: "Coach Jordan" },
       "u-parent": { role: "parent", status: "approved", teamId: "t1" },
       "u-p2": { role: "parent", status: "approved", teamId: "t1" },
@@ -81,7 +82,10 @@ function sampleData() {
     },
     weeks: {
       t1: {
-        w1: { weekOf: wk, title: "Shooting", skill: "shooting", notes: "This week we're working on shooting with the laces and aiming low into the corners. At home: set up two shoes as a goal and take 10 shots with each foot.", links: [
+        w1: { weekOf: wk, title: "Shooting, then passing", skill: "shooting", sessions: [
+          { name: "Tuesday", focus: "Shooting with the laces", skill: "shooting", notes: "Toe pointed down, knee over the ball, aim low into the corners." },
+          { name: "Thursday", focus: "Pass and move", skill: "passing", notes: "After you pass, move into a new space so you can get it back." },
+        ], notes: "At home: set up two shoes as a goal and take 10 shots with each foot.", links: [
           { title: "Shooting technique for kids (sample search)", url: yt("shooting technique for kids soccer") },
           { title: "Club Instagram (sample link)", url: "https://www.instagram.com/" },
         ] },
@@ -121,7 +125,8 @@ const clone = (v) => JSON.parse(JSON.stringify(v));
 export const PREVIEW_PEOPLE = [
   { key: "", label: "Signed out" },
   { key: "u-parent", label: "Parent (U10 Lions)" },
-  { key: "u-coach", label: "Coach Sam (U10 Tigers)" },
+  { key: "u-coach", label: "Coach Sam (U10 Tigers and U9 Eagles)" },
+  { key: "u-coach2", label: "Coach Pat (U10 Lions)" },
   { key: "u-pending", label: "Coach waiting for approval" },
   { key: "u-wait", label: "Parent waiting for approval" },
   { key: "u-admin", label: "Admin" },
@@ -141,6 +146,14 @@ export async function signIn() { previewSwitch("u-new"); }
 export async function signOut() { previewSwitch(""); }
 
 export const getSetup = async () => delay(clone(db.setup));
+// Club AI settings. The preview has no helper, so it can't really ask the AI.
+let aiConfig = null;
+export const getAiConfig = async () => delay(aiConfig ? clone(aiConfig) : null);
+export async function saveAiConfig({ enabled, url, perCoach, perDay }) {
+  if (db.users[current]?.role !== "admin") throw new Error("Only the administrator can change Club AI.");
+  aiConfig = { enabled, url, perCoach, perDay };
+}
+export const idToken = async () => (current ? "preview-token" : "");
 export async function claimAdmin(name) { db.setup = { adminUid: current }; db.users[current] = { role: "admin", status: "approved", teamId: "", name }; }
 export const getProfile = async (uid) => delay(db.users[uid] ? { uid, ...clone(db.users[uid]) } : null);
 export async function createProfile({ role, teamId, name }) {
