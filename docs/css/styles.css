@@ -474,3 +474,36 @@ div.pick-row { grid-template-columns: 6.5rem 1fr; }
 /* AI help on the planning pages */
 .ai-help { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem .75rem; }
 .ai-help .btn { border-style: dashed; }
+/* Drills and session plans shared by coaches */
+.lib-grid { display: grid; gap: 14px; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); margin-bottom: 14px; }
+.lib-grid .card { margin: 0; display: flex; flex-direction: column; gap: 8px; }
+.lib-item h3 { margin: 0; }
+.lib-item .chip-row { flex-wrap: wrap; }
+.lib-item > .row.end { margin-top: auto; flex-wrap: wrap; gap: 6px; }
+.lib-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.badge.lib-drill { background: var(--green, #1e7b3a); }
+.badge.lib-plan { background: var(--red, #c8102e); }
+.lib-more summary { cursor: pointer; font-weight: 700; color: var(--red-dark, #9b0d22); }
+.lib-more h4 { margin: .7rem 0 .2rem; font-size: .9rem; }
+.lib-more p { margin: 0; }
+.lib-ideas .lib-idea { border-top: 1px solid var(--line); padding: 10px 0; }
+.lib-ideas .lib-idea p { margin: .3rem 0; }
+.age-pick { border: 1px solid var(--line); border-radius: 8px; padding: 8px 12px; }
+.age-pick legend { font-weight: 700; font-size: .9rem; padding: 0 4px; }
+/* AI in the season plan, and the season outline */
+.season-ai { border-left: 4px solid var(--red, #c8102e); }
+.season-ai h3 { margin: 0; }
+.season-outline p { line-height: 1.7; }
+.chip.lvl-all { background: #e8eefc; color: #1f3f8f; }
+.template-note { align-items: center; gap: 10px; }
+.template-pick summary { cursor: pointer; font-weight: 800; }
+.template-row { border-top: 1px solid var(--line); padding: 10px 0; gap: 8px; align-items: center; }
+.share-template { margin-top: 6px; }
+/* adding a YouTube playlist */
+.playlist-review { max-width: 760px; }
+.pl-list { display: grid; gap: .5rem; max-height: 55vh; overflow: auto; padding-right: .25rem; }
+.pl-row { border: 1px solid var(--line); border-radius: 10px; padding: .55rem .7rem; display: grid; gap: .4rem; }
+.pl-row.dup { opacity: .6; }
+.pl-row .check { display: flex; gap: .5rem; align-items: flex-start; font-weight: 600; }
+.pl-row .check span { overflow-wrap: anywhere; }
+.pl-row select { flex: 1 1 10rem; }
