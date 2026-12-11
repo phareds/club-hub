@@ -10,6 +10,7 @@ import {
   pitchSVG, movePitch, highlightRole, enablePitchDrag,
   SET_PIECE_GROUPS, MAX_VARIATIONS, GROUPED_TYPES, mirrorXY, sideOf,
 } from "./pitch.js";
+import { AIM, PILLARS, AWARENESS, FOCUS_2026, HOW_WE_COACH, FOR_PARENTS, LEARN_MORE, PILLAR_OF_SKILL } from "./philosophy.js";
 
 const params = new URLSearchParams(location.search);
 const usePreview = params.has("preview") || String(cfg.firebaseConfig.apiKey || "").startsWith("PASTE");
@@ -100,6 +101,7 @@ const ICONS = {
   teams: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="9" cy="8" r="3.2"/><path d="M3 20c0-3.3 2.7-6 6-6s6 2.7 6 6"/><circle cx="17" cy="9" r="2.6"/><path d="M16 14.2c2.9.3 5 2.6 5 5.8"/></svg>`,
   admin: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="18" r="2"/></svg>`,
   families: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="10" cy="8" r="3.6"/><path d="M3 20c0-3.9 3.1-7 7-7 1.6 0 3 .5 4.2 1.4"/><path d="M15.5 17.5l2 2 4-4"/></svg>`,
+  way: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2l2.9 6.1 6.6.8-4.9 4.6 1.3 6.6L12 17l-5.9 3.1 1.3-6.6L2.5 8.9l6.6-.8z"/></svg>`,
   me: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4.4 3.6-8 8-8s8 3.6 8 8"/></svg>`,
 };
 
@@ -108,7 +110,7 @@ const LOGO_GOOGLE = `<svg viewBox="0 0 48 48" aria-hidden="true"><path fill="#EA
 const LOGO_MICROSOFT = `<svg viewBox="0 0 21 21" aria-hidden="true"><rect x="1" y="1" width="9" height="9" fill="#F25022"/><rect x="11" y="1" width="9" height="9" fill="#7FBA00"/><rect x="1" y="11" width="9" height="9" fill="#00A4EF"/><rect x="11" y="11" width="9" height="9" fill="#FFB900"/></svg>`;
 
 // Club photos live in /img. To use your own, replace those files and keep the same names.
-const PHOTOS = { team: "img/hero.jpg", plan: "img/training.jpg", skills: "img/training2.jpg", teams: "img/clubday.jpg", admin: "img/coaches.jpg", me: "img/training2.jpg", welcome: "img/hero.jpg" };
+const PHOTOS = { team: "img/hero.jpg", plan: "img/training.jpg", skills: "img/training2.jpg", teams: "img/clubday.jpg", admin: "img/coaches.jpg", me: "img/training2.jpg", way: "img/coaches.jpg", welcome: "img/hero.jpg" };
 
 // A full-width photo header with a dark fade, a big title and optional buttons and tabs.
 function banner({ photo, eyebrow = "", title, sub = "", actions = "", tabs = "", small = false }) {
@@ -160,7 +162,7 @@ function renderChrome() {
   const nav = document.getElementById("nav");
   const route = location.hash || "#home";
   const links = isApproved()
-    ? [["#home", "My team", ICONS.team], ["#skills", "Skills", ICONS.skills], ["#teams", "Teams", ICONS.teams], ...(isAdmin() ? [["#admin", "Admin", ICONS.admin]] : S.profile.role === "coach" ? [["#families", "Families", ICONS.families]] : []), ["#me", "Me", ICONS.me]]
+    ? [["#home", "My team", ICONS.team], ["#skills", "Skills", ICONS.skills], ["#way", "Our way", ICONS.way], ["#teams", "Teams", ICONS.teams], ...(isAdmin() ? [["#admin", "Admin", ICONS.admin]] : S.profile.role === "coach" ? [["#families", "Families", ICONS.families]] : []), ["#me", "Me", ICONS.me]]
     : [];
   nav.innerHTML = links.map(([href, label, icon]) => {
     const active = href === "#home" ? route === "#home" || /^#(team|plan|planedit)-/.test(route) : route.startsWith(href);
@@ -192,13 +194,14 @@ async function render() {
     else if (!S.profile) html = viewRegister();
     else if (!isApproved()) html = viewPending();
     else {
-      // Routes are plain hashes: #home, #team-ID, #plan-ID, #planedit-ID, #teams, #skills, #skills-KEY, #admin, #families, #me
+      // Routes are plain hashes: #home, #team-ID, #plan-ID, #planedit-ID, #teams, #skills, #skills-KEY, #way, #way-KEY, #admin, #families, #me
       const h = location.hash.slice(1);
       if (!h.startsWith("planedit-")) E = null;
       if (h.startsWith("team-")) html = await viewTeam(h.slice(5));
       else if (h.startsWith("plan-")) html = await viewPlan(h.slice(5));
       else if (h.startsWith("planedit-")) html = await viewPlanEdit(h.slice(9));
       else if (h === "skills" || h.startsWith("skills-")) html = await viewSkills(h.startsWith("skills-") ? h.slice(7) : undefined);
+      else if (h === "way" || h.startsWith("way-")) html = viewWay();
       else if (h === "teams") html = viewTeams();
       else if (h === "admin" && isAdmin()) html = await viewAdmin();
       else if (h === "families" && (isAdmin() || isCoach())) html = await viewFamilies();
@@ -207,6 +210,7 @@ async function render() {
     }
     if (token !== renderToken) return;
     main.innerHTML = html;
+    if (location.hash.startsWith("#way-")) document.getElementById(location.hash.slice(1))?.scrollIntoView({ block: "start" });
   } catch (e) {
     if (token !== renderToken) return;
     main.innerHTML = `<div class="card"><h2>Something went wrong</h2><p>${esc(e.message || e)}</p><button class="btn" data-action="reload">Try again</button></div>`;
@@ -234,7 +238,7 @@ function viewSignedOut() {
     <section class="features"><div class="features-in">
       ${feature("01", "Season plan", "How we line up, what each position does as the ball moves, and our corners and free kicks.")}
       ${feature("02", "Weekly focus", "What we're working on at training this week, with clips from YouTube, Instagram and Facebook.")}
-      ${feature("03", "Practise at home", "Ball mastery, passing, shooting and more, from beginner to advanced, rated by parents.")}
+      ${feature("03", "Practice at home", "Ball mastery, passing, shooting and more, from beginner to advanced, rated by parents.")}
     </div></section>
     <section class="split"><div class="ph" style="background-image:url('img/training.jpg')" role="img" aria-label="A club training session at night"></div>
       <div class="tx"><p class="eyebrow">Built by our coaches</p><h2>One place to go back to all season</h2>
@@ -334,14 +338,17 @@ function linkList(links) {
 function weekCard(teamId, w, { highlight = false, related = [] } = {}) {
   const edit = canEditTeam(teamId)
     ? `<div class="row end"><button class="btn small ghost" data-action="editWeek" data-team="${esc(teamId)}" data-id="${esc(w.id)}">Edit</button><button class="btn small ghost danger-text" data-action="deleteWeek" data-team="${esc(teamId)}" data-id="${esc(w.id)}">Delete</button></div>` : "";
-  const rel = related.length ? `<div class="practice"><h4>Practise at home: top-rated ${esc(skillLabel(w.skill))} videos</h4>
+  const rel = related.length ? `<div class="practice"><h4>Practice at home: top-rated ${esc(skillLabel(w.skill))} videos</h4>
       <div class="video-grid compact">${related.map((v) => videoCard(v, true)).join("")}</div>
       <a href="#skills-${esc(w.skill)}" class="more">See all ${esc(skillLabel(w.skill))} videos →</a></div>` : "";
+  const area = PILLARS.find((p) => p.key === PILLAR_OF_SKILL[w.skill]);
+  const why = area ? `<p class="fine way-tie">Part of <a href="#way-${esc(area.key)}">${esc(area.title.toLowerCase())}</a> in our Club Development Philosophy.</p>` : "";
   return `<article class="card week ${highlight ? "accent" : ""}">
     <div class="week-head"><span class="when">Week of ${esc(prettyDate(w.weekOf))}</span>${w.skill ? `<span class="chip">${esc(skillLabel(w.skill))}</span>` : ""}</div>
     <h3>${esc(w.title)}</h3>
     ${w.notes ? `<p>${escLines(w.notes)}</p>` : ""}
     ${linkList(w.links)}
+    ${why}
     ${rel}
     ${edit}
   </article>`;
@@ -369,7 +376,38 @@ async function viewTeam(teamId) {
     ${upcoming.length ? `<h2 class="section">Coming up</h2>${upcoming.map((w) => weekCard(teamId, w)).join("")}` : ""}
     <h2 class="section">Season plan</h2>
     ${planSummary(teamId, plan)}
+    <h2 class="section">How we develop players</h2>
+    <a class="card way-link" href="#way"><strong>Club Development Philosophy</strong>
+      <span class="muted">The five areas every LUSC team works on: ${PILLARS.map((p) => esc(p.title.toLowerCase())).join(", ")}, plus awareness.</span>
+      <span class="more">Read it →</span></a>
     ${earlier.length ? `<details class="earlier"><summary>Earlier weeks (${earlier.length})</summary>${earlier.map((w) => weekCard(teamId, w)).join("")}</details>` : ""}`;
+}
+
+// The Club Development Philosophy: the same for every team. Words live in philosophy.js.
+function viewWay() {
+  const skillLinks = (keys) => keys.map((k) => `<a class="chip-btn" href="#skills-${esc(k)}">${esc(skillLabel(k))} videos</a>`).join("");
+  const looks = (list) => `<ul class="way-list">${list.map((x) => `<li>${esc(x)}</li>`).join("")}</ul>`;
+  const pillar = (p, i) => `<article class="card way-pillar" id="way-${esc(p.key)}">
+      <div class="way-num">${String(i + 1).padStart(2, "0")}</div>
+      <h3>${esc(p.title)}</h3><p>${esc(p.what)}</p>
+      <h4>What we look for</h4>${looks(p.look)}
+      <div class="chip-row">${skillLinks(p.skills)}</div></article>`;
+  return `${banner({ photo: PHOTOS.way, eyebrow: esc(cfg.CLUB_NAME), title: "Club Development Philosophy", sub: "How we develop junior players, the same at every age and in every team." })}
+    <div class="card accent way-aim"><p class="eyebrow">Our aim</p><h3>${esc(AIM.title)}</h3><p>${esc(AIM.text)}</p>
+      <div class="way-words">${AIM.words.map(([w, d]) => `<div><strong>${esc(w)}</strong><span>${esc(d)}</span></div>`).join("")}</div></div>
+    <h2 class="section">Five areas we develop</h2>
+    <nav class="chip-row way-jump" aria-label="Jump to an area">${[...PILLARS, { key: "awareness", title: AWARENESS.title }].map((p) => `<a class="chip-btn" href="#way-${esc(p.key)}">${esc(p.title)}</a>`).join("")}</nav>
+    <div class="way-grid">${PILLARS.map(pillar).join("")}</div>
+    <article class="card accent way-pillar" id="way-awareness"><p class="eyebrow">In everything we do</p><h3>${esc(AWARENESS.title)}</h3><p>${esc(AWARENESS.what)}</p>
+      <h4>What we look for</h4>${looks(AWARENESS.look)}<div class="chip-row">${skillLinks(AWARENESS.skills)}</div></article>
+    <h2 class="section">Our focus for 2026</h2>
+    <div class="way-grid">${FOCUS_2026.map(([t, d]) => `<div class="card"><h3>${esc(t)}</h3><p>${esc(d)}</p></div>`).join("")}</div>
+    <h2 class="section">How we coach</h2>
+    <div class="card">${looks(HOW_WE_COACH)}</div>
+    <h2 class="section">For parents</h2>
+    <div class="card">${looks(FOR_PARENTS)}<a class="more" href="#skills">Go to the skills library →</a></div>
+    <h2 class="section">Learn more</h2>
+    <div class="card"><ul class="links">${LEARN_MORE.map(([t, u, d]) => `<li class="link-item"><a href="${esc(u)}" target="_blank" rel="noopener noreferrer">${esc(t)}</a> <span class="muted">${esc(d)}</span></li>`).join("")}</ul></div>`;
 }
 
 function viewTeams() {
@@ -419,7 +457,7 @@ async function viewSkills(skillFromUrl) {
   let list = S.videos.filter((v) => (!f.skill || v.skill === f.skill) && (!f.level || v.level === f.level));
   list.sort(f.sort === "new" ? (a, b) => (b.createdAt?.seconds || 0) - (a.createdAt?.seconds || 0) : (a, b) => videoScore(b) - videoScore(a));
   const count = (k) => S.videos.filter((v) => v.skill === k).length;
-  return `${banner({ photo: PHOTOS.skills, eyebrow: "Practise at home", title: "Skills library", sub: "Videos to practise with your child. Rate each one so the best rise to the top.", actions: isCoach() ? `<button class="btn" data-action="newVideo">+ Add a video</button>` : "" })}
+  return `${banner({ photo: PHOTOS.skills, eyebrow: "Practice at home", title: "Skills library", sub: `Videos to practice with your child. Rate each one so the best rise to the top. <a class="on-dark" href="#way">Why these skills matter →</a>`, actions: isCoach() ? `<button class="btn" data-action="newVideo">+ Add a video</button>` : "" })}
     <div class="filters">
       <div class="chip-row">
         <a href="#skills-all" class="chip-btn ${!f.skill ? "on" : ""}">All (${S.videos.length})</a>
