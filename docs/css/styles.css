@@ -392,3 +392,85 @@ button[aria-pressed="true"] { background: var(--black); color: #fff; border-colo
 .banner .sub a.on-dark { color: #fff; font-weight: 700; white-space: nowrap; }
 @media (max-width: 720px) { .nav a { min-width: 0; padding: 6px 4px; flex: 1; } }
 .way-link .more { color: var(--red-dark); margin-top: 2px; }
+
+/* ---------- Coaches' corner: quick start and AI prompts ---------- */
+.coach-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 14px; margin: 16px 0; }
+.coach-grid .card { margin: 0; }
+.start-notice .btn { margin-top: 6px; }
+.start-form h2 { font-size: 1.15rem; margin: 0; }
+.level-pick { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 10px; }
+.level-opt { position: relative; display: flex; flex-direction: column; gap: 4px; padding: 14px; border: 2px solid var(--line); border-radius: var(--radius); cursor: pointer; background: #fff; font-weight: 500; }
+.level-opt input { position: absolute; opacity: 0; pointer-events: none; }
+.level-opt strong { font-size: 1.05rem; }
+.level-opt span { color: var(--muted); font-size: .92rem; }
+.level-opt.on { border-color: var(--red); background: var(--red-soft); }
+.level-opt:focus-within { outline: 2px solid var(--red); outline-offset: 2px; }
+.start-form label.check { align-items: flex-start; font-weight: 500; }
+.start-form label.check input { margin-top: 4px; }
+.small-notice { display: block; margin: 0; font-size: .92rem; }
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.prompt-opts { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; }
+.prompt-opts label { display: flex; flex-direction: column; gap: 4px; font-weight: 600; font-size: .92rem; }
+.prompt-card h3 { margin: 0; }
+.prompt-text { white-space: pre-wrap; word-wrap: break-word; background: var(--bg); border: 1px solid var(--line); border-radius: 8px; padding: 12px; font: .88rem/1.5 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; max-height: 260px; overflow: auto; margin: 8px 0 0; }
+@media (max-width: 720px) { .nav.many a { font-size: .6rem; letter-spacing: 0; } }
+
+/* ---------- coaches on more than one team ---------- */
+.team-switch { margin: 12px 0 4px; }
+.my-teams li .row { flex-wrap: wrap; }
+.team-picks label { display: flex; align-items: center; gap: 8px; padding: 6px 0; }
+.team-picks label.full { color: var(--muted, #777); }
+
+/* ---------- two training sessions a week ---------- */
+.sessions { list-style: none; padding: 0; margin: 10px 0; display: grid; gap: 8px; }
+.sessions li { border-left: 3px solid var(--red); padding: 4px 0 4px 10px; }
+.sessions .s-head { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-bottom: 2px; }
+.sessions .s-name { font-weight: 800; font-size: .8rem; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); }
+.sessions p { margin: 2px 0 0; }
+.session-edit { border: 1.5px solid var(--line); border-radius: 8px; padding: 8px 10px; display: grid; gap: 6px; }
+.week .practice .more { margin-right: 12px; }
+
+/* Quick start: weeks, sessions and the skill for each one */
+input[type=checkbox], input[type=radio] { width: auto; min-height: 0; flex: none; }
+label.check input { width: 1.15rem; height: 1.15rem; }
+.start-opts { display: grid; grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr)); gap: .75rem; }
+.order-pick { border: 0; padding: 0; margin: 0; display: grid; gap: .5rem; }
+.order-pick legend { font-weight: 600; margin-bottom: .4rem; }
+.pick-weeks { list-style: none; padding: 0; margin: 0; display: grid; gap: .6rem; }
+.pick-week { border-left: 4px solid var(--red); padding: .4rem .7rem; background: var(--red-soft); border-radius: 6px; }
+.pick-week.taken { opacity: .55; }
+.pick-when { margin-bottom: .3rem; }
+.pick-row { display: grid; grid-template-columns: 6.5rem minmax(8rem, 12rem) 1fr; gap: .5rem; align-items: center; padding: .15rem 0; }
+div.pick-row { grid-template-columns: 6.5rem 1fr; }
+.pick-row .s-name { font-weight: 600; font-size: .9rem; }
+.pick-row select { min-height: 38px; }
+@media (max-width: 560px) { .pick-row { grid-template-columns: 1fr; gap: .2rem; } div.pick-row { grid-template-columns: 6.5rem 1fr; } }
+.pick-row.mine { grid-template-columns: 6.5rem minmax(8rem, 11rem) minmax(8rem, 11rem) 1fr; }
+.pick-row.mine label { display: grid; gap: 2px; margin: 0; }
+.pick-row.mine .pick-focus { align-self: end; padding-bottom: .5rem; }
+@media (max-width: 700px) { .pick-row.mine { grid-template-columns: 1fr 1fr; } .pick-row.mine .s-name, .pick-row.mine .pick-focus { grid-column: 1 / -1; } }
+.chip.ghost { background: transparent; border: 1px solid var(--red); }
+.link-btn { background: none; border: 0; padding: 0; min-height: 0; color: var(--red-dark); text-decoration: underline; font: inherit; cursor: pointer; width: auto; }
+.ai-paste summary { cursor: pointer; font-weight: 600; margin-top: .25rem; }
+.ai-paste[open] summary { margin-bottom: .6rem; }
+.ai-session { padding: .35rem 0; border-top: 1px solid rgba(0,0,0,.06); }
+.ai-session:first-of-type { border-top: 0; }
+.ai-session p { margin: .2rem 0 0; }
+
+/* Moving weeks: a drag handle and arrows */
+.pick-week { position: relative; }
+.pick-weeks[data-reorder] .pick-week { padding-right: 6.5rem; }
+.move-week { position: absolute; top: .45rem; right: .45rem; display: flex; align-items: center; gap: .2rem; }
+.drag-handle { cursor: grab; touch-action: none; user-select: none; font-size: 1.25rem; line-height: 1; padding: .35rem .4rem; color: var(--muted, #666); border-radius: 6px; }
+.drag-handle:active { cursor: grabbing; }
+.icon-btn { width: 2rem; height: 2rem; min-height: 0; padding: 0; border: 1px solid var(--line, #ddd); border-radius: 6px; background: #fff; font-size: 1rem; line-height: 1; cursor: pointer; }
+.icon-btn:disabled { opacity: .35; cursor: default; }
+.pick-week.dragging { opacity: .55; }
+.pick-week.drop-target { outline: 2px dashed var(--red, #c8102e); outline-offset: 2px; }
+/* An AI answer under a prompt */
+.ai-answer { margin-top: .75rem; padding: .75rem; border-radius: 8px; background: var(--red-soft, #fdf2f3); }
+.ai-answer .answer-text { white-space: normal; line-height: 1.5; }
+@media (max-width: 560px) { .pick-weeks[data-reorder] .pick-week { padding-right: .75rem; padding-top: 2.9rem; } }
+/* AI help on the planning pages */
+.ai-help { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem .75rem; }
+.ai-help .btn { border-style: dashed; }
