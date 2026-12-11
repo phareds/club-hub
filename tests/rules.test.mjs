@@ -14,7 +14,7 @@ const J = db("jo"), W = db("waiting"), U = db("unverified", "unverified@example.
 const pend = (teamId, email) => ({ role: "parent", status: "pending", teamId, email, createdAt: serverTimestamp() });
 
 // claim admin
-async function claim(d, uid) { const b = writeBatch(d); b.set(doc(d, "users", uid), { role: "admin", status: "approved", teamId: "", name: "Cuong", createdAt: serverTimestamp() }); b.set(doc(d, "config", "setup"), { adminUid: uid, createdAt: serverTimestamp() }); return b.commit(); }
+async function claim(d, uid) { const b = writeBatch(d); b.set(doc(d, "users", uid), { role: "admin", status: "approved", teamId: "", name: "Coach Sam", createdAt: serverTimestamp() }); b.set(doc(d, "config", "setup"), { adminUid: uid, createdAt: serverTimestamp() }); return b.commit(); }
 await t("signed-out cannot read teams", assertFails(getDocs(collection(X, "teams"))));
 await t("admin alone without setup doc fails", assertFails(setDoc(doc(A, "users", "admin"), { role: "admin", status: "approved", teamId: "", name: "x", createdAt: serverTimestamp() })));
 await t("first claim admin works", assertSucceeds(claim(A, "admin")));
@@ -130,7 +130,7 @@ await t("signed-out cannot read videos", assertFails(getDocs(collection(X, "vide
 await t("unregistered cannot read videos", assertFails(getDocs(collection(N, "videos"))));
 await t("parent cannot delete a video", assertFails(deleteDoc(doc(P, "videos", "v1"))));
 // video rating counts
-async function rate(d, uid, id, newV, oldV) { const b = writeBatch(d); b.set(doc(d, "myRatings", uid), { [id]: newV || deleteField() }, { merge: true }); const ch = {}; if (oldV) ch[oldV] = increment(-1); if (newV) ch[newV] = increment(1); b.set(doc(d, "videoStats", id), ch, { merge: true }); return b.commit(); }
+async function rate(d, uid, id, newV, oldV) { const b = writeBatch(d); b.set(doc(d, "myRatings", uid), { [id]: newV || deleteField(), last: id }, { merge: true }); const ch = {}; if (oldV) ch[oldV] = increment(-1); if (newV) ch[newV] = increment(1); b.set(doc(d, "videoStats", id), ch, { merge: true }); return b.commit(); }
 await t("parent rates a new video good", assertSucceeds(rate(P, "parent", "v1", "good", null)));
 await t("coach rates it good too", assertSucceeds(rate(C, "coach", "v1", "good", null)));
 await t("parent changes to ok", assertSucceeds(rate(P, "parent", "v1", "ok", "good")));
@@ -193,7 +193,56 @@ await t("admin removes coach", assertSucceeds(deleteDoc(doc(A, "users", "coach")
 await t("removed coach cannot rate", assertFails(setDoc(doc(C, "videoStats", "v5"), { good: 1 })));
 await t("removed coach cannot read plans", assertFails(getDoc(doc(C, "teams", "t1", "plan", "current"))));
 await t("removed coach cannot save a plan", assertFails(setDoc(doc(C, "teams", "t1", "plan", "current"), plan())));
+// ---------- coaches on more than one team; two training sessions a week ----------
+const C3 = db("coach3"), PW = db("waitm1");
+const tm = (name) => ({ name, year: 2026, createdAt: serverTimestamp() });
+await t("admin adds teams m1 and m2", assertSucceeds((async () => { await setDoc(doc(A, "teams", "m1"), tm("M1")); await setDoc(doc(A, "teams", "m2"), tm("M2")); })()));
+await t("coach 3 registers for m1", assertSucceeds(setDoc(doc(C3, "users", "coach3"), { role: "coach", status: "pending", teamId: "m1", name: "Lee", createdAt: serverTimestamp() })));
+await t("pending coach cannot ask for another team", assertFails(updateDoc(doc(C3, "users", "coach3"), { pendingTeamIds: ["m2"] })));
+await t("admin approves coach 3", assertSucceeds(updateDoc(doc(A, "users", "coach3"), { status: "approved" })));
+await t("coach cannot add a team to their own list", assertFails(updateDoc(doc(C3, "users", "coach3"), { teamIds: ["m1", "m2"] })));
+await t("coach cannot make an unrelated team home", assertFails(updateDoc(doc(C3, "users", "coach3"), { teamId: "m2" })));
+await t("coach asks to coach another team", assertSucceeds(updateDoc(doc(C3, "users", "coach3"), { pendingTeamIds: ["m2"] })));
+await t("coach cannot ask for more than 5 teams at once", assertFails(updateDoc(doc(C3, "users", "coach3"), { pendingTeamIds: ["a", "b", "c", "d", "e", "f"] })));
+await t("coach cannot change their role while asking", assertFails(updateDoc(doc(C3, "users", "coach3"), { pendingTeamIds: ["m2"], role: "admin" })));
+await t("before approval, coach cannot edit m2", assertFails(setDoc(doc(C3, "teams", "m2", "plan", "current"), plan())));
+await t("admin approves coach 3 onto m2", assertSucceeds(updateDoc(doc(A, "users", "coach3"), { teamIds: ["m1", "m2"], pendingTeamIds: [] })));
+await t("coach edits second team's plan", assertSucceeds(setDoc(doc(C3, "teams", "m2", "plan", "current"), plan())));
+await t("coach still edits home team", assertSucceeds(setDoc(doc(C3, "teams", "m1", "plan", "current"), plan())));
+await t("coach still cannot edit a team they're not on", assertFails(setDoc(doc(C3, "teams", "t2", "plan", "current"), plan())));
+const two = [{ name: "Tuesday", focus: "Shooting", skill: "shooting", notes: "" }, { name: "Thursday", focus: "Passing", skill: "passing", notes: "" }];
+await t("week with two training sessions", assertSucceeds(setDoc(doc(C3, "teams", "m2", "weeks", "s1"), week({ sessions: two }))));
+await t("week with four sessions is refused", assertFails(setDoc(doc(C3, "teams", "m2", "weeks", "s2"), week({ sessions: [...two, ...two] }))));
+await t("sessions must be a list", assertFails(setDoc(doc(C3, "teams", "m2", "weeks", "s3"), week({ sessions: "x" }))));
+await t("coach makes the second team home", assertSucceeds(updateDoc(doc(C3, "users", "coach3"), { teamId: "m2", teamIds: ["m1", "m2"] })));
+await t("waiting family registers for m1", assertSucceeds(setDoc(doc(PW, "users", "waitm1"), pend("m1", "waitm1@Example.com"))));
+await t("coach lists waiting families on a non-home team", assertSucceeds(getDocs(waitingQ(C3, "m1"))));
+await t("coach cannot list families on a team they're not on", assertFails(getDocs(waitingQ(C3, "t2"))));
+await t("coach approves a family on a non-home team", assertSucceeds(updateDoc(doc(C3, "users", "waitm1"), { status: "approved", email: deleteField() })));
+await t("coach pre-approves for a non-home team", assertSucceeds(setDoc(doc(C3, "invites", "lee.family@example.com"), inv("m1"))));
+await t("coach cannot pre-approve for a team they're not on", assertFails(setDoc(doc(C3, "invites", "lee2@example.com"), inv("t2"))));
+await t("coach copies a non-home team into next season", assertSucceeds(setDoc(doc(C3, "teams", "m3"), { name: "M1 next", year: 2027, copiedFrom: "m1", createdBy: "coach3", createdAt: serverTimestamp() })));
+await t("coach gets the copy ready before moving", assertSucceeds(setDoc(doc(C3, "teams", "m3", "plan", "current"), plan())));
+await t("coach cannot slip another team in while moving", assertFails(updateDoc(doc(C3, "users", "coach3"), { teamId: "m3", teamIds: ["m3", "m2", "t2"] })));
+await t("coach moves the team across to the copy", assertSucceeds(updateDoc(doc(C3, "users", "coach3"), { teamId: "m3", teamIds: ["m3", "m2"] })));
+await t("coach stops coaching m2", assertSucceeds(updateDoc(doc(C3, "users", "coach3"), { teamId: "m3", teamIds: ["m3"] })));
+await t("after stopping, coach cannot edit m2", assertFails(setDoc(doc(C3, "teams", "m2", "plan", "current"), plan())));
+await t("other coaches cannot change coach 3's teams", assertFails(updateDoc(doc(C2, "users", "coach3"), { teamIds: ["m3", "t2"] })));
 await t("admin deletes a team's weeks, plan and team", assertSucceeds((async () => { const b = writeBatch(A); b.delete(doc(A, "teams", "t1", "weeks", "w1")); b.delete(doc(A, "teams", "t1", "plan", "current")); await b.commit(); await deleteDoc(doc(A, "teams", "t1")); })()));
+const aiCfg = (o = {}) => ({ enabled: true, url: "https://lusc-club-ai.example.workers.dev", perCoach: 15, perDay: 150, updatedAt: serverTimestamp(), ...o });
+await t("video with Patterns of play is accepted", assertSucceeds(setDoc(doc(C3, "videos", "vp"), video({ skill: "patterns" }))));
+await t("video with Formation and structure is accepted", assertSucceeds(setDoc(doc(C3, "videos", "vf"), video({ skill: "formation" }))));
+await t("coach cannot switch Club AI on", assertFails(setDoc(doc(C3, "config", "ai"), aiCfg())));
+await t("admin switches Club AI on", assertSucceeds(setDoc(doc(A, "config", "ai"), aiCfg())));
+await t("admin cannot store an API key in Club AI settings", assertFails(setDoc(doc(A, "config", "ai"), aiCfg({ key: "sk-ant-xyz" }))));
+await t("admin cannot set a coach limit over 50", assertFails(setDoc(doc(A, "config", "ai"), aiCfg({ perCoach: 51 }))));
+await t("admin cannot set a club limit over 400", assertFails(setDoc(doc(A, "config", "ai"), aiCfg({ perDay: 401 }))));
+await t("admin cannot use a non-https helper address", assertFails(setDoc(doc(A, "config", "ai"), aiCfg({ url: "http://x.example" }))));
+await t("admin cannot use a helper address with a query", assertFails(setDoc(doc(A, "config", "ai"), aiCfg({ url: "https://x.example/?a=b" }))));
+await t("approved coach reads Club AI settings", assertSucceeds(getDoc(doc(C3, "config", "ai"))));
+await t("parent cannot read Club AI settings", assertFails(getDoc(doc(P, "config", "ai"))));
+await t("signed-out visitor cannot read Club AI settings", assertFails(getDoc(doc(X, "config", "ai"))));
+await t("admin switches Club AI off", assertSucceeds(updateDoc(doc(A, "config", "ai"), { enabled: false, updatedAt: serverTimestamp() })));
 await t("parent removes own registration", assertSucceeds(deleteDoc(doc(P, "users", "parent"))));
 console.log(`\n${pass} passed, ${failN} failed`);
 await env.cleanup();
