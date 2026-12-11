@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="en-AU">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#0b0b0b">
+  <link rel="preload" href="fonts/anton-latin.woff2" as="font" type="font/woff2" crossorigin>
+  <title>LUSC Club Hub</title>
+  <link rel="icon" type="image/png" href="img/favicon.png">
+  <link rel="apple-touch-icon" href="img/apple-touch-icon.png">
+  <meta name="apple-mobile-web-app-title" content="LUSC Club Hub">
+  <link rel="stylesheet" href="css/styles.css">
+</head>
+<body>
+  <div id="preview-bar" class="preview-bar" hidden></div>
+  <header class="top">
+    <div class="top-inner">
+      <a href="#home" class="brand"><img class="mark" src="img/crest.png" alt="" width="34" height="45"><span><span id="club" class="club"></span><span id="site-title" class="title"></span></span></a>
+      <nav id="nav" class="nav" aria-label="Main"></nav>
+    </div>
+  </header>
+  <div class="stripe" aria-hidden="true"></div>
+  <main id="main" class="wrap"><div class="loading">Loading…</div></main>
+  <footer class="foot"><div class="foot-in"><span><strong id="foot-club"></strong></span><span id="foot-note"></span></div></footer>
+  <dialog id="dlg"></dialog>
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+  <noscript><p class="wrap">Please turn on JavaScript to use this site.</p></noscript>
+  <script type="module" src="js/app.js"></script>
+</body>
+</html>
