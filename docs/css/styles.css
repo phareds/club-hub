@@ -366,3 +366,29 @@ button[aria-pressed="true"] { background: var(--black); color: #fff; border-colo
 .checks label { display: flex; gap: 8px; align-items: flex-start; font-weight: 600; }
 .notice .row { gap: 8px; }
 .notice .muted { white-space: normal; font-weight: 500; }
+
+/* ---------- Club Development Philosophy ---------- */
+.way-aim h3 { margin: 6px 0 8px; }
+.way-aim p { max-width: 70ch; }
+.way-words { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; margin-top: 14px; }
+.way-words div { border-top: 2px solid var(--red); padding-top: 8px; }
+.way-words strong { display: block; color: #fff; font-size: 1.05rem; }
+.way-words span { color: #bbb; font-size: .9rem; }
+.way-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 14px; }
+.way-grid .card { margin: 0; }
+.way-pillar { position: relative; scroll-margin-top: 90px; }
+.way-pillar h3 { margin: 0 0 6px; font-family: var(--display); font-weight: 400; text-transform: uppercase; font-size: 1.6rem; line-height: 1; }
+.way-pillar h4 { margin: 14px 0 4px; font-size: .78rem; text-transform: uppercase; letter-spacing: .12em; color: var(--red-dark); }
+.card.accent.way-pillar h4 { color: #ff8a8a; }
+.way-pillar .chip-row { margin-top: 12px; flex-wrap: wrap; }
+.way-num { font-weight: 800; font-size: .74rem; letter-spacing: .16em; color: var(--red); margin-bottom: 4px; }
+.way-list { margin: 6px 0 0; padding-left: 1.1em; }
+.way-list li { margin: 4px 0; }
+.way-jump { margin: 0 0 14px; }
+.way-link { display: flex; flex-direction: column; gap: 4px; text-decoration: none; color: var(--ink); }
+.way-link:hover { border-color: var(--red); }
+.way-tie { margin: 10px 0 0; }
+.card.accent .way-tie a { color: #ff8a8a; }
+.banner .sub a.on-dark { color: #fff; font-weight: 700; white-space: nowrap; }
+@media (max-width: 720px) { .nav a { min-width: 0; padding: 6px 4px; flex: 1; } }
+.way-link .more { color: var(--red-dark); margin-top: 2px; }
