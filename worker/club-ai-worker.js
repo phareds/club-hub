@@ -9,6 +9,8 @@
 //   3. checks the administrator has switched Club AI on in the website,
 //   4. counts requests, and stops at the daily limits for each coach and for the club,
 //   5. only then asks Claude, and sends the answer back.
+// It also lists the videos in a public or unlisted YouTube playlist (GET /playlist?list=...),
+// so coaches can add a whole playlist to the Skills library. That doesn't use Club AI requests.
 //
 // Settings in Cloudflare (Worker > Settings > Variables and Secrets):
 //   ANTHROPIC_API_KEY  (Secret)  the club's key. Only the administrator types it in.
@@ -17,6 +19,8 @@
 //   FIREBASE_PROJECT   (Text, optional) defaults to lusc-club-hub
 //   ALLOWED_ORIGIN     (Text, optional) defaults to https://phareds.github.io
 //   MODEL              (Text, optional) defaults to claude-opus-5-5
+//   YOUTUBE_API_KEY    (Secret, optional) a YouTube Data API key, so a playlist import gets every video (up to 200).
+//                      Without it, YouTube's public feed gives only a playlist's 15 newest videos.
 
 const HARD_PER_COACH = 50;   // the most any coach can use in a day, whatever the website says
 const HARD_PER_DAY = 400;    // the most the whole club can use in a day, whatever the website says
@@ -67,6 +71,18 @@ export default {
     } catch { return no(502, "Couldn't check your club account just now. Please try again."); }
     const role = person?.role, approved = person?.status === "approved";
     if (!approved || !["coach", "admin"].includes(role)) return no(403, "Club AI is for the club's approved coaches and administrators.");
+
+    // The videos in a YouTube playlist: ids and titles only. Coaches pick what to add.
+    if (request.method === "GET" && url.pathname === "/playlist") {
+      if (env.BURST) {
+        const { success } = await env.BURST.limit({ key: uid });
+        if (!success) return no(429, "Please wait a minute before trying again.");
+      }
+      const list = url.searchParams.get("list") || "";
+      if (!/^[A-Za-z0-9_-]{10,64}$/.test(list)) return no(400, "That doesn't look like a YouTube playlist link.");
+      try { return reply(200, await playlist(list, env.YOUTUBE_API_KEY)); }
+      catch (e) { return no(e.status || 502, e.status ? e.message : "Couldn't read that playlist from YouTube just now. Please try again."); }
+    }
     if (!cfg?.enabled) return no(403, "The club administrator has switched Club AI off.");
     const perCoach = clamp(cfg.perCoach, 1, HARD_PER_COACH, 15);
     const perDay = clamp(cfg.perDay, 1, HARD_PER_DAY, 150);
@@ -135,6 +151,41 @@ export default {
     return reply(200, { text, left: Math.max(0, perCoach - usedMe - 1) });
   },
 };
+
+// ---------- YouTube playlists ----------
+const MAX_PLAYLIST = 200;
+const sayNo = (status, message) => Object.assign(new Error(message), { status });
+const cleanTitle = (t) => String(t || "").replace(/[\u0000-\u001f\u007f]/g, " ").replace(/\s+/g, " ").trim().slice(0, 120);
+const okVideo = (v) => /^[A-Za-z0-9_-]{11}$/.test(v.id) && v.title && !/^(private|deleted) video$/i.test(v.title);
+async function playlist(list, apiKey) {
+  if (apiKey) {
+    const videos = [];
+    let page = "", more = false;
+    for (let i = 0; i < MAX_PLAYLIST / 50; i++) {
+      const q = new URLSearchParams({ part: "snippet", maxResults: "50", playlistId: list, key: apiKey, ...(page ? { pageToken: page } : {}) });
+      const r = await fetch(`https://www.googleapis.com/youtube/v3/playlistItems?${q}`);
+      if (r.status === 404) throw sayNo(404, "YouTube couldn't find that playlist. Check it's public or unlisted, not private.");
+      if (!r.ok) throw sayNo(502, r.status === 403 ? "The club's YouTube key isn't working. Please tell the club administrator." : "Couldn't read that playlist from YouTube just now. Please try again.");
+      const d = await r.json();
+      for (const it of d.items || []) videos.push({ id: String(it.snippet?.resourceId?.videoId || ""), title: cleanTitle(it.snippet?.title) });
+      page = d.nextPageToken || "";
+      if (!page) break;
+      more = i === MAX_PLAYLIST / 50 - 1;
+    }
+    return { videos: videos.filter(okVideo), complete: !more, source: "youtube" };
+  }
+  const r = await fetch(`https://www.youtube.com/feeds/videos.xml?playlist_id=${encodeURIComponent(list)}`);
+  if (r.status === 404 || r.status === 400) throw sayNo(404, "YouTube couldn't find that playlist. Check it's public or unlisted, not private.");
+  if (!r.ok) throw sayNo(502, "Couldn't read that playlist from YouTube just now. Please try again.");
+  const xml = await r.text();
+  const decode = (t) => t.replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&#39;|&apos;/g, "'").replace(/&#(\d+);/g, (_, n) => String.fromCodePoint(+n)).replace(/&amp;/g, "&");
+  const videos = [...xml.matchAll(/<entry>([\s\S]*?)<\/entry>/g)].map(([, e]) => ({
+    id: (e.match(/<yt:videoId>([^<]+)<\/yt:videoId>/) || [])[1] || "",
+    title: cleanTitle(decode((e.match(/<title>([^<]*)<\/title>/) || [])[1] || "")),
+  })).filter(okVideo);
+  // The public feed only has a playlist's 15 newest videos.
+  return { videos, complete: videos.length < 15, source: "feed" };
+}
 
 const clamp = (v, lo, hi, d) => (Number.isInteger(v) ? Math.min(hi, Math.max(lo, v)) : d);
 
