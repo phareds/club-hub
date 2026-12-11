@@ -35,6 +35,8 @@ function sampleData() {
     },
     plans: {
       t1: {
+        template: true,
+        outline: "Week 1: Ball mastery. Lots of touches and fun games.\nWeek 2: Dribbling. Keep the ball close and look up.\nWeek 3: Passing. Inside of the foot, then move.\nWeek 4: First touch. Control it away from pressure.\nWeek 5: Shooting. Hit the target from different angles.\nWeek 6: Defending. Stay on your feet and be patient.",
         message: "Welcome to the U10 Lions! This season is all about confidence on the ball, having fun and playing as a team. Every child gets equal game time.",
         goals: "• Every player comfortable using both feet\n• Look up before passing\n• Try a shot whenever we're in range\n• Cheer each other on, win or lose",
         parentTips: "Ten minutes in the backyard two or three times a week makes a big difference. Each week we'll post a focus and a few clips to try at home together. Please bring water, shin pads and a size 4 ball.",
@@ -102,7 +104,7 @@ function sampleData() {
     },
     videos: {
       v1: { title: "Toe taps and sole rolls", url: yt("toe taps sole rolls ball mastery kids"), skill: "ballMastery", level: "beginner", description: "Two minutes a day. Stay on the balls of your feet.", good: 9, ok: 2, notUseful: 0 },
-      v2: { title: "Ball mastery: 20 touches challenge", url: yt("ball mastery 20 touches challenge"), skill: "ballMastery", level: "intermediate", description: "Combine inside, outside and sole touches.", good: 5, ok: 3, notUseful: 1 },
+      v2: { title: "Ball mastery: 20 touches challenge", url: yt("ball mastery 20 touches challenge"), skill: "ballMastery", level: "all", description: "Combine inside, outside and sole touches.", good: 5, ok: 3, notUseful: 1 },
       v3: { title: "Laces shot at home", url: yt("how to shoot with laces kids"), skill: "shooting", level: "beginner", description: "Toe pointed down, knee over the ball.", good: 7, ok: 1, notUseful: 0 },
       v4: { title: "Finishing in the corners", url: yt("finishing drills corners kids soccer"), skill: "shooting", level: "intermediate", description: "Pick a corner before you shoot.", good: 3, ok: 2, notUseful: 2 },
       v5: { title: "Volleys for confident players", url: yt("volley technique youth soccer"), skill: "shooting", level: "advanced", description: "", good: 1, ok: 1, notUseful: 0 },
@@ -112,6 +114,20 @@ function sampleData() {
       v9: { title: "Keeper: catching the ball (Facebook sample)", url: "https://www.facebook.com/", skill: "goalkeeping", level: "beginner", description: "Make a W with your hands.", good: 0, ok: 1, notUseful: 1 },
     },
     myRatings: { "u-parent": { v1: "good" } },
+    library: {
+      d1: { kind: "drill", title: "Gates passing game", skill: "passing", ages: ["U8", "U9", "U10"], minutes: 15, createdBy: "u-coach2", updatedAt: 3,
+        setup: "20 x 20 metre area with 6 to 8 small cone gates. Players in pairs with one ball.",
+        steps: "Pairs pass through as many gates as they can in one minute. Then add two defenders who try to block the gates.\nEasier: bigger gates. Harder: weaker foot only, or one touch.",
+        points: "Look up before you pass. Pass with the inside of the foot. Move to a new gate after each pass." },
+      d2: { kind: "drill", title: "Sharks and minnows", skill: "ballMastery", ages: ["U7", "U8", "U9"], minutes: 10, createdBy: "u-admin", updatedAt: 2,
+        setup: "15 x 15 metre square. Every minnow has a ball. One or two sharks without a ball.",
+        steps: "Minnows dribble across the square without losing their ball. A minnow whose ball is kicked out becomes a shark.",
+        points: "Keep the ball close. Use the sole to stop and turn away from a shark." },
+      d3: { kind: "plan", title: "Passing and moving, 60 minutes", skill: "passing", ages: ["U10", "U11"], minutes: 60, createdBy: "u-coach2", updatedAt: 1,
+        setup: "Half a pitch, 12 players, cones, bibs and 4 small goals.",
+        steps: "Play (15 min): 4v4 games to small goals.\nPractice (20 min): gates passing game, then pass and move in triangles.\nPlay (20 min): 6v6, a goal counts double after five passes in a row.",
+        points: "Pass and move straight away. Call your teammate's name." },
+    },
   };
 }
 
@@ -217,6 +233,10 @@ export const listWeeks = async (teamId) => delay(Object.entries(db.weeks[teamId]
 export async function saveWeek(teamId, id, data) { (db.weeks[teamId] ||= {})[id || "w" + nextId++] = clone(data); }
 export async function deleteWeek(teamId, id) { delete db.weeks[teamId][id]; }
 
+// The preview has no helper to read YouTube, so "Add a YouTube playlist" shows these made-up videos instead.
+export const playlistSample = ["Toe taps and sole rolls for beginners", "5 dribbling moves to beat a defender", "How to strike the ball with your laces", "Goalkeeper diving technique for kids", "Bounce back from a mistake: a growth mindset for young players", "Passing triangles for U10s"]
+  .map((title, i) => ({ id: `previewVid${i}`, title }));
+export const previewPlaylist = async () => delay({ videos: playlistSample.map((v) => ({ ...v })), complete: true });
 export const listVideos = async () => delay(Object.entries(db.videos).map(([id, v]) => ({ id, ...clone(v) })));
 export async function saveVideo(id, data) {
   if (id) Object.assign(db.videos[id], data);
@@ -231,3 +251,12 @@ export async function rateVideo(videoId, newValue, oldValue) {
   const mine = (db.myRatings[current] ||= {});
   if (newValue) mine[videoId] = newValue; else delete mine[videoId];
 }
+
+// ---------- drills and session plans ----------
+export const listLibrary = async () => delay(Object.entries(db.library || {}).map(([id, x]) => ({ id, link: "", ages: [], minutes: 0, setup: "", steps: "", points: "", ...clone(x) })));
+export async function saveLibraryItem(id, data) {
+  const lib = (db.library ||= {});
+  if (id) Object.assign(lib[id], clone(data), { updatedAt: Date.now() });
+  else lib["l" + nextId++] = { ...clone(data), createdBy: current, updatedAt: Date.now() };
+}
+export async function deleteLibraryItem(id) { delete db.library[id]; }

@@ -108,6 +108,16 @@ export function cellRC(key, n) {
   return [+m[1], +m[2]];
 }
 export const cellCentre = (n, r, c) => [r1(((c + 0.5) * 100) / n), r1(((r + 0.5) * 100) / n)];
+// Where the ball sits for a square. In the squares in front of either goal it sits on the front line of the
+// six-yard box, like a goal kick: our goal kick at the bottom, the other team's at the top.
+const GOAL_KICK_Y = [6.2, 93.8];
+export function ballSpot(n, r, c) {
+  const [x, y] = cellCentre(n, r, c);
+  const left = (c * 100) / n, right = ((c + 1) * 100) / n;
+  const facesGoal = left < 55.4 && right > 44.6;
+  if (!facesGoal || (r !== 0 && r !== n - 1)) return [x, y];
+  return [clamp(x, 40, 60), GOAL_KICK_Y[r === 0 ? 0 : 1]];
+}
 export const cellAt = (n, xy) => cellKey(clamp(Math.floor((xy[1] / 100) * n), 0, n - 1), clamp(Math.floor((xy[0] / 100) * n), 0, n - 1));
 export const startCell = (n) => cellKey(0, Math.floor((n - 1) / 2));
 const ROWS = { 3: ["in our third", "in the middle third", "in their third"], 4: ["near our goal", "in our half", "in their half", "near their goal"] };
@@ -139,7 +149,7 @@ export function okRect(z) {
 // Positions and areas for one ball square: the coach's own win over the suggested ones.
 export function cellPositions(positions, cells, key, n) {
   const rc = cellRC(key, n) || [0, 0];
-  const ball = cellCentre(n, rc[0], rc[1]);
+  const ball = ballSpot(n, rc[0], rc[1]);
   const c = (cells && cells[key]) || {};
   return positions.map((p) => {
     const xy = Array.isArray(c.p?.[p.key]) ? c.p[p.key] : autoPosBall(p, ball);

@@ -266,3 +266,22 @@ export async function rateVideo(videoId, newValue, oldValue) {
   b.set(F.doc(db, "videoStats", videoId), change, { merge: true });
   await b.commit();
 }
+
+// ---------- drills and session plans (private: approved coaches and the administrator only) ----------
+// The coach who shared one is kept as their user id, so the page can show their name from the coaches list.
+const AGE_KEYS = ["U7", "U8", "U9", "U10", "U11", "U12", "U13", "U14", "U15", "U16", "U17", "U18"];
+export async function listLibrary() {
+  return toList(await F.getDocs(F.collection(db, "library"))).map((x) => ({
+    id: x.id, kind: x.kind === "plan" ? "plan" : "drill", title: String(x.title || ""), skill: String(x.skill || ""),
+    ages: Array.isArray(x.ages) ? x.ages.filter((a) => AGE_KEYS.includes(a)) : [],
+    minutes: Number.isInteger(x.minutes) ? x.minutes : 0,
+    setup: String(x.setup || ""), steps: String(x.steps || ""), points: String(x.points || ""), link: httpsOnly(x.link || ""),
+    createdBy: String(x.createdBy || ""), updatedAt: x.updatedAt?.seconds || 0,
+  })).filter((x) => x.title);
+}
+export async function saveLibraryItem(id, { kind, title, skill, ages, minutes, setup, steps, points, link }) {
+  const body = { kind, title, skill, ages, minutes, setup, steps, points, link: link || "", updatedAt: F.serverTimestamp() };
+  if (id) await F.updateDoc(F.doc(db, "library", id), body);
+  else await F.addDoc(F.collection(db, "library"), { ...body, createdBy: me().uid, createdAt: F.serverTimestamp() });
+}
+export const deleteLibraryItem = (id) => F.deleteDoc(F.doc(db, "library", id));

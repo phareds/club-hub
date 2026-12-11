@@ -1,10 +1,7 @@
 // AI help with the coach's own key for Claude, ChatGPT or Gemini, kept only in this browser.
 // Keys are never sent to the club's database. Each request goes straight from the coach's
 // browser to the AI company and is billed to the coach's own account there.
-import { SKILLS } from "./util.js";
-import { SECONDARY } from "./starter.js";
 
-export const AI_MAX_WEEKS = 10;
 export const PROVIDERS = {
   claude: { name: "Claude", company: "Anthropic", label: "Claude (Anthropic)", model: "claude-opus-5-5", keyStart: "sk-ant-", keyUrl: "https://console.anthropic.com/settings/keys", keySite: "console.anthropic.com" },
   openai: { name: "ChatGPT", company: "OpenAI", label: "ChatGPT (OpenAI)", model: "gpt-6.2-sol", keyStart: "sk-", keyUrl: "https://platform.openai.com/api-keys", keySite: "platform.openai.com" },
@@ -75,78 +72,6 @@ export const checkModel = (m) => (!String(m || "").trim() || /^[A-Za-z0-9][A-Za-
 // Show only the end of a key, so it can be recognised without being on screen.
 export const keyHint = (k) => (k ? `…${k.slice(-4)}` : "");
 
-const SKILL_KEYS = SKILLS.map((s) => s.key);
-const SECOND_KEYS = SECONDARY.map((s) => s.key);
-
-// What the AI must send back. The site reads this and turns it into weekly focus posts.
-export const PLAN_SCHEMA = {
-  type: "object",
-  additionalProperties: false,
-  required: ["weeks"],
-  properties: {
-    weeks: {
-      type: "array",
-      items: {
-        type: "object",
-        additionalProperties: false,
-        required: ["title", "sessions", "parentMessage", "homePractice"],
-        properties: {
-          title: { type: "string", description: "Headline for the week, under 60 characters" },
-          parentMessage: { type: "string", description: "Two or three friendly sentences for parents about this week" },
-          homePractice: { type: "string", description: "One simple thing to practice at home with a ball, one sentence" },
-          sessions: {
-            type: "array",
-            items: {
-              type: "object",
-              additionalProperties: false,
-              required: ["name", "mainSkill", "alsoWorkOn", "focus", "plan"],
-              properties: {
-                name: { type: "string", description: "Training 1, Training 2 or Training 3" },
-                mainSkill: { type: "string", enum: SKILL_KEYS },
-                alsoWorkOn: { type: "string", enum: [...SECOND_KEYS, ""] },
-                focus: { type: "string", description: "The session's focus, under 70 characters" },
-                plan: { type: "string", description: "Play, Practice, Play outline with minutes, under 550 characters" },
-              },
-            },
-          },
-        },
-      },
-    },
-  },
-};
-
-export function buildAiPrompt({ teamName, age, format, levelLabel, weeks, perWeek, request, players = 12, minutes = 60 }) {
-  const system = `You are an experienced junior football (soccer) coach in Australia who writes training plans for volunteer coaches at La Trobe University Soccer Club.
-Use the club's Play, Practice, Play format for every session: a short game to start (Play), one to three drills or a mini-game on the session's skill (Practice), and a game to finish (Play).
-Keep everything age-appropriate, fun and safe, with lots of touches on the ball and no long lines or laps.
-Write in Australian English, but always spell "practice" with a c.
-Reply only with JSON that matches the schema you are given. Do not include children's names or any personal details.`;
-  const user = `Please plan ${weeks} week${weeks > 1 ? "s" : ""} of training for ${teamName}.
-
-About the team:
-- Age group: ${age}, playing ${format}
-- Level: ${levelLabel}
-- About ${players} players, ${minutes}-minute sessions
-- ${perWeek} training session${perWeek > 1 ? "s" : ""} a week
-
-What the coach asked for:
-${(request || "").trim() || "A balanced plan across the main skills."}
-
-How to fill in the reply:
-- Give exactly ${weeks} weeks, in order, with exactly ${perWeek} session${perWeek > 1 ? "s" : ""} in each week, named Training 1${perWeek > 1 ? `, Training 2${perWeek > 2 ? " and Training 3" : ""}` : ""}.
-- mainSkill must be one of: ${SKILL_KEYS.join(", ")}.
-- alsoWorkOn is a second focus that the drills should also build, one of: ${SECOND_KEYS.join(", ")}, or "" for none.
-- plan is the Play, Practice, Play outline with minutes for each part, under 550 characters.
-- Follow any order of skills the coach gave, week by week and session by session.`;
-  return { system, user };
-}
-
-// One block of text that a coach can paste into any AI chat, if they have no key.
-export function copyablePrompt(p) {
-  const { system, user } = buildAiPrompt(p);
-  return `${system}\n\n${user}\n\nReply with JSON only, in this shape:\n${JSON.stringify(PLAN_SCHEMA, null, 1)}`;
-}
-
 // Ask the coach's chosen AI with their own key. Give a schema to get JSON back, or none for plain text.
 export async function askAI({ system, user, schema = null, maxTokens = 16000, provider = activeProvider() }) {
   if (provider === "club") return askClub({ system, user, schema });
@@ -185,6 +110,26 @@ export async function clubUsage() {
   try { data = await res.json(); } catch {}
   if (!res.ok) throw new Error(typeof data?.error === "string" ? data.error.slice(0, 300) : "The helper didn't answer properly. Check its address.");
   return data;
+}
+
+// The videos in a YouTube playlist, read by the club's helper (YouTube doesn't let a website read them directly).
+// Works whenever the helper's address is set, even with Club AI switched off, and uses no AI requests.
+export const playlistReady = () => !!club.url;
+export async function clubPlaylist(list) {
+  if (!club.url) throw new Error("Adding a playlist uses the club's helper, which the club administrator hasn't set up yet.");
+  const base = helper();
+  const token = await club.getToken();
+  if (!token) throw new Error("Please sign in again, then try again.");
+  let res;
+  try { res = await fetch(`${base}/playlist?list=${encodeURIComponent(list)}`, { headers: { Authorization: `Bearer ${token}` } }); }
+  catch { throw new Error("Couldn't reach the club's helper. Check your internet connection and try again."); }
+  let data = null;
+  try { data = await res.json(); } catch {}
+  if (!res.ok) throw new Error(typeof data?.error === "string" ? data.error.slice(0, 300) : "Couldn't read that playlist just now. Please try again.");
+  const videos = (Array.isArray(data?.videos) ? data.videos : [])
+    .map((v) => ({ id: String(v?.id || ""), title: String(v?.title || "").replace(/\s+/g, " ").trim().slice(0, 120) }))
+    .filter((v) => /^[A-Za-z0-9_-]{11}$/.test(v.id) && v.title);
+  return { videos, complete: data?.complete !== false };
 }
 
 // The same plain-English messages for every AI company's errors.
@@ -261,41 +206,4 @@ async function askGemini({ apiKey, model, system, user, schema, maxTokens, P }) 
   if (c.finishReason === "MAX_TOKENS") throw new Error("The answer was too long to finish. Try asking for less.");
   if (["SAFETY", "RECITATION", "PROHIBITED_CONTENT", "BLOCKLIST"].includes(c.finishReason)) throw new Error("The AI declined this request. Try rewording it.");
   return (c.content?.parts || []).filter((x) => !x.thought).map((x) => x.text || "").join("");
-}
-
-// A season plan from the coach's chosen AI, checked and ready to review.
-export async function askForPlan(p) {
-  const { system, user } = buildAiPrompt(p);
-  const text = await askAI({ system, user, schema: PLAN_SCHEMA });
-  return readPlanReply(text);
-}
-
-// Turn the AI's reply (from the key or pasted in) into a plain object, or explain what's wrong.
-export function readPlanReply(text) {
-  const t = String(text || "").trim();
-  const start = t.indexOf("{"), end = t.lastIndexOf("}");
-  if (start < 0 || end <= start) throw new Error("That reply doesn't contain a plan. Copy the whole reply, including the { and } at each end.");
-  let data;
-  try { data = JSON.parse(t.slice(start, end + 1)); }
-  catch { throw new Error("That reply isn't in the right format. Ask the AI to reply with the JSON only, then paste it again."); }
-  if (!data || !Array.isArray(data.weeks) || !data.weeks.length) throw new Error("That reply has no weeks in it.");
-  return data;
-}
-
-// Check every field and make weekly focus posts the database accepts.
-// Dates come from the coach's first week, never from the AI.
-export function planToWeeks(data, firstMonday, addDays, { weeks = AI_MAX_WEEKS, perWeek = 3, labelOf = (k) => k } = {}) {
-  const str = (v, n) => (typeof v === "string" ? v.trim().slice(0, n) : "");
-  return data.weeks.slice(0, Math.min(weeks, AI_MAX_WEEKS)).map((w, i) => {
-    const sessions = (Array.isArray(w?.sessions) ? w.sessions : []).slice(0, Math.min(3, perWeek)).map((x, j) => {
-      const skill = SKILL_KEYS.includes(x?.mainSkill) ? x.mainSkill : "";
-      const skill2 = SECOND_KEYS.includes(x?.alsoWorkOn) ? x.alsoWorkOn : "";
-      return { name: str(x?.name, 30) || `Training ${j + 1}`, focus: str(x?.focus, 80), skill, ...(skill2 ? { skill2 } : {}), notes: str(x?.plan, 600) };
-    }).filter((x) => x.focus || x.skill || x.notes);
-    const skills = [...new Set(sessions.map((x) => x.skill).filter(Boolean))];
-    const title = str(w?.title, 80) || skills.map((k, n) => (n ? labelOf(k).toLowerCase() : labelOf(k))).join(" and ") || `Week ${i + 1}`;
-    const home = str(w?.homePractice, 400);
-    const notes = [str(w?.parentMessage, 2400), home ? `Practice at home: ${home}` : ""].filter(Boolean).join("\n\n").slice(0, 3000);
-    return { weekOf: addDays(firstMonday, i * 7), title, skill: skills[0] || "", sessions, notes, links: [] };
-  });
 }

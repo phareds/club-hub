@@ -14,7 +14,13 @@ export const START_LEVELS = [
   { key: "beginner", label: "Beginners", text: "New to the game or to playing in a team. Lots of touches, simple ideas, plenty of fun." },
   { key: "intermediate", label: "Intermediate", text: "Comfortable on the ball. Ready to pass and move, use both feet and learn their positions." },
   { key: "advanced", label: "Advanced", text: "Confident players. Ready for playing out from the back, pressing together and quick decisions." },
+  { key: "all", label: "All levels", text: "A mix of abilities. Starts simple and builds up through the season, with ideas from every level." },
 ];
+const LEVEL_KEYS = ["beginner", "intermediate", "advanced"];
+// "All levels" is for a team with a mix of abilities: formations and set pieces from the middle level,
+// and session ideas from every level, simplest first, so the season builds up.
+const baseLevel = (level) => (LEVEL_KEYS.includes(level) ? level : level === "all" ? "intermediate" : "beginner");
+const levelsOf = (level) => (level === "all" ? LEVEL_KEYS : [baseLevel(level)]);
 const ageNum = (age) => parseInt(String(age).replace(/\D/g, ""), 10) || 9;
 const younger = (age) => ageNum(age) <= 9;
 
@@ -112,7 +118,7 @@ const ROW_NOTES = {
   ],
 };
 const rowNotesFor = (level, n) => {
-  const r = ROW_NOTES[level];
+  const r = ROW_NOTES[baseLevel(level)];
   return n === 4 ? [r[0], r[1], "Get it to our forwards in the final third: play into feet or in behind.", r[2]] : r.slice(0, 3);
 };
 
@@ -152,25 +158,28 @@ export function buildPlan(age, level, { positionsOf, grid }) {
   const format = formatForAge(age);
   const young = younger(age);
   const lv = START_LEVELS.find((l) => l.key === level) || START_LEVELS[0];
-  const formations = (FORMATIONS[format][lv.key] || FORMATIONS[format].beginner).map(([name, formation, notes]) => {
+  const bk = baseLevel(lv.key);
+  const formations = (FORMATIONS[format][bk] || FORMATIONS[format].beginner).map(([name, formation, notes]) => {
     const roles = {};
-    for (const pos of positionsOf(format, formation)) roles[pos.key] = { name: "", text: ROLE_TEXT[roleKind(pos.name)][lv.key] };
-    return { name, formation, notes, roles, cells: {}, rowNotes: rowNotesFor(lv.key, grid(format)) };
+    for (const pos of positionsOf(format, formation)) roles[pos.key] = { name: "", text: ROLE_TEXT[roleKind(pos.name)][bk] };
+    return { name, formation, notes, roles, cells: {}, rowNotes: rowNotesFor(bk, grid(format)) };
   });
   const message = {
     beginner: `Welcome to the ${age}s! This season is about having fun, getting lots of touches on the ball and learning to play as a team. Every child gets equal game time, and we'll celebrate effort as much as goals.`,
     intermediate: `Welcome to the ${age}s! This season we'll build on what the players can already do: passing and moving, using both feet and understanding their positions. Every player gets a fair go in every position.`,
     advanced: `Welcome to the ${age}s! This season we'll challenge the players to make quick decisions, play out from the back and press together as a team, while keeping the fun at the heart of everything we do.`,
+    all: `Welcome to the ${age}s! Our players have a mix of experience, so every session has an easier and a harder way to play, and the season builds from the basics to more challenging ideas. Every child gets a fair go, and we celebrate effort and improvement.`,
   }[lv.key];
   const goals = {
     beginner: "• Every player comfortable with the ball at their feet\n• Use both feet, even if one is still a bit wobbly\n• Spread out instead of all chasing the ball\n• Try a shot whenever we're in range\n• Cheer each other on, win or lose",
     intermediate: "• Pass and move: play it, then find a new space\n• Look over your shoulder before the ball arrives\n• Use your weaker foot in every session\n• Win the ball back within three seconds of losing it\n• Know what your position does when we have the ball and when we don't",
     advanced: "• Play out from the back with confidence\n• Scan before every touch and make the quick decision\n• Press together as a team for three seconds after we lose the ball\n• Be brave in 1v1s, attacking and defending\n• Control and pass balls in the air",
+    all: "• Every player gets lots of touches, whatever their experience\n• Pass and move: play it, then find a new space\n• Use both feet in every session\n• Help each other: stronger players set up teammates\n• Cheer each other on, win or lose",
   }[lv.key];
   const parentTips = young
     ? "Ten minutes in the backyard two or three times a week makes a big difference. Each week we'll post a focus and a few clips to try at home together. Please bring water, shin pads and a ball to every session. On game day, cheer for everyone and leave the coaching to the coaches."
     : "A little practice between sessions makes a big difference: ten minutes of ball mastery or wall passing two or three times a week. Each week we'll post a focus and clips to try at home. Please bring water, shin pads and a ball, and on game day cheer for effort and leave the coaching to the coaches.";
-  const setPlays = (SET_PIECES[lv.key] || SET_PIECES.beginner).map((s) => newSp(s, 0));
+  const setPlays = (SET_PIECES[bk] || SET_PIECES.beginner).map((s) => newSp(s, 0));
   return { message, goals, parentTips, format, formations, setPlays, videos: [] };
 }
 
@@ -260,8 +269,12 @@ const EXTRA = {
 };
 // Session ideas for each skill at each level: [focus, what we do at training, practice at home].
 function ideasFor(level, skill) {
-  const lv = WEEKS[level] ? level : "beginner";
-  return [...WEEKS[lv], ...EXTRA[lv]].filter((e) => e[0] === skill).map(([, focus, training, home]) => ({ focus, notes: training, home }));
+  return levelsOf(level).flatMap((lv) => [...WEEKS[lv], ...EXTRA[lv]]).filter((e) => e[0] === skill).map(([, focus, training, home]) => ({ focus, notes: training, home }));
+}
+// Every club idea for a level, for the drills and session plans page: { skill, focus, notes, home }.
+export function clubIdeas(level) {
+  const seen = new Set();
+  return levelsOf(level).flatMap((lv) => [...WEEKS[lv], ...EXTRA[lv]]).filter((e) => !seen.has(e[1]) && seen.add(e[1])).map(([skill, focus, notes, home]) => ({ skill, focus, notes, home }));
 }
 // The n-th idea for a skill (ideas repeat if a skill is picked more often than there are ideas).
 export function sessionIdea(level, skill, n = 0) {
@@ -271,7 +284,7 @@ export function sessionIdea(level, skill, n = 0) {
 // The club's suggested skill for each training session: week i, session j.
 const OFFSET = [0, 5, 3];
 export function clubOrder(level, weeks, perWeek) {
-  const list = WEEKS[level] || WEEKS.beginner;
+  const list = WEEKS[baseLevel(level)];
   return Array.from({ length: weeks }, (_, i) => {
     const row = [];
     for (let j = 0; j < perWeek; j++) {
@@ -339,17 +352,12 @@ export const PROMPT_FOCUS = [
   ["patterns", "patterns of play"], ["formation", "formation and team structure"],
 ];
 export function buildPrompts({ age, level, focus, minutes, players }) {
-  const lv = (START_LEVELS.find((l) => l.key === level) || START_LEVELS[0]).label.toLowerCase();
+  const lv = level === "all" ? "mixed ability" : (START_LEVELS.find((l) => l.key === level) || START_LEVELS[0]).label.toLowerCase();
   const fmt = formatForAge(age);
   const f = (PROMPT_FOCUS.find(([k]) => k === focus) || PROMPT_FOCUS[0])[1];
   const who = `${age} (${lv}) junior football players in Australia who play ${fmt}`;
   const club = "Our club develops proactive, intelligent, skilful and adaptable players. We coach with games, one focus per session, little standing around, and we ask questions instead of commentating.";
   return [
-    {
-      key: "session", title: "Plan a whole training session",
-      when: "Use it when you need a full session for this week's focus.",
-      text: `You are an experienced junior football coach. Write a ${minutes}-minute training session for ${players} ${who}.\n\nThe one focus of the session is ${f}.\n\n${club}\n\nPlease follow the Play, Practice, Play format:\n1. Play: a warm-up game or mini-game the players can start straight away, with a ball each or in small groups (no laps or lines).\n2. Practice: one or more drills for ${f}, with lots of touches and repetition.\n3. Play: a game simulation or small-sided match with a simple rule that rewards ${f}.\n\nFor each part give: the time, the area size in metres, the equipment, how it works in plain steps, two coaching questions to ask the players, and how to make it easier or harder. Use Australian English.`,
-    },
     {
       key: "game", title: "Turn a drill into a game",
       when: "Use it when a practice has too much standing in line.",

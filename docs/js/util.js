@@ -12,11 +12,13 @@ export const SKILLS = [
   { key: "fun", label: "Fun games" },
   { key: "patterns", label: "Patterns of play" },
   { key: "formation", label: "Formation and structure" },
+  { key: "mindset", label: "Mindset" },
 ];
 export const LEVELS = [
   { key: "beginner", label: "Beginner" },
   { key: "intermediate", label: "Intermediate" },
   { key: "advanced", label: "Advanced" },
+  { key: "all", label: "All levels" },
 ];
 export const RATINGS = [
   { key: "good", label: "Good", icon: "👍" },
