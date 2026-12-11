@@ -1,0 +1,93 @@
+import { parseHTML } from "linkedom";
+import fs from "fs";
+const root = process.argv[2];
+const html = fs.readFileSync(root + "/index.html", "utf8");
+const { window, document } = parseHTML(html);
+const errs = [];
+let hash = "#home";
+const store = {};
+const loc = { get hash() { return hash; }, set hash(v) { hash = v.startsWith("#") ? v : "#" + v; window.dispatchEvent(new window.Event("hashchange")); }, search: "?preview", href: "http://x/?preview" };
+Object.assign(globalThis, { window, document, location: loc, HTMLElement: window.HTMLElement, Event: window.Event,
+  localStorage: { getItem(k) { return store[k] ?? null; }, setItem(k, v) { store[k] = v; }, removeItem() {} }, sessionStorage: { getItem() { return null; }, setItem() {}, removeItem() {} },
+  scrollTo() {}, matchMedia: () => ({ matches: false, addEventListener() {} }), requestAnimationFrame: (f) => setTimeout(f, 0) });
+window.location = loc; window.scrollTo = () => {};
+document.getElementById = function (id) { return document.querySelector("#" + String(id).replace(/([^a-zA-Z0-9_-])/g, "\\$1")); };
+window.HTMLElement.prototype.scrollIntoView = function () {};
+const IP = Object.getPrototypeOf(document.createElement("input"));
+Object.defineProperty(IP, "checked", { configurable: true, get() { return this.hasAttribute("checked"); }, set(v) { v ? this.setAttribute("checked", "") : this.removeAttribute("checked"); } });
+const SP = Object.getPrototypeOf(document.createElement("select"));
+Object.defineProperty(SP, "value", { configurable: true, get() { const o = this.querySelector("option[selected]") || this.querySelector("option"); return o ? (o.getAttribute("value") ?? o.textContent) : ""; } });
+const pick = (sel, val) => sel.querySelectorAll("option").forEach((o) => ((o.getAttribute("value") ?? o.textContent) === val ? o.setAttribute("selected", "") : o.removeAttribute("selected")));
+const FP = Object.getPrototypeOf(document.createElement("form"));
+Object.defineProperty(FP, "elements", { configurable: true, get() { const f = this; return new Proxy({}, { get: (_, k) => f.querySelector(`[name="${String(k)}"]`) }); } });
+process.on("unhandledRejection", (e) => errs.push("rej " + (e.stack || e)));
+console.error = (...a) => errs.push("console " + a.map(String).join(" "));
+await import(root + "/js/app.js");
+const AI = await import(root + "/js/ai.js");
+const B = await import(root + "/js/backend-preview.js");
+const dlg = document.getElementById("dlg");
+dlg.showModal = function () { setTimeout(() => { if (this.querySelector('form[method="dialog"]')) { this.returnValue = "yes"; this.dispatchEvent(new window.Event("close")); } }, 10); };
+dlg.close = function () { this.dispatchEvent(new window.Event("close")); };
+const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+await wait(400);
+const main = () => document.getElementById("main");
+const txt = (el = main()) => el.textContent.replace(/\s+/g, " ");
+const chk = (h) => { if (/Something went wrong/.test(txt())) errs.push(h + " page error: " + txt().slice(0, 300)); const e = document.querySelector(".err:not([hidden])"); if (e && e.textContent.trim()) errs.push(h + " form err " + e.textContent); };
+const click = async (el, ms = 700) => { if (!el) { errs.push("missing button"); return; } el.dispatchEvent(new window.Event("click", { bubbles: true, cancelable: true })); await wait(ms); };
+const submit = async (f, ms = 900) => { if (!f) { errs.push("missing form"); return; } f.dispatchEvent(new window.Event("submit", { bubbles: true, cancelable: true })); await wait(ms); };
+const toastT = () => document.getElementById("toast").textContent;
+const prof = async (u) => (await B.getProfile(u));
+const OP = Object.getPrototypeOf(document.createElement("option")); Object.defineProperty(OP, "selected", { configurable: true, get() { return this.hasAttribute("selected"); }, set(v) { v ? this.setAttribute("selected", "") : this.removeAttribute("selected"); } });
+const fire = (el) => el.dispatchEvent(new window.Event("change", { bubbles: true }));
+B.previewSwitch("u-coach"); await wait(900);
+loc.hash = "#skills"; await wait(800); chk("skills");
+const pbtn = main().querySelector("[data-action=newPlaylist]");
+console.log("playlist button:", pbtn?.textContent);
+await click(pbtn);
+const ff = () => dlg.querySelector("form[data-form=playlistFind]");
+ff().querySelector("[name=url]").value = "https://evil.com/playlist?list=PL1234567890ab";
+await submit(ff()); console.log("bad host err:", dlg.querySelector(".err")?.textContent);
+ff().querySelector("[name=url]").value = "https://www.youtube.com/watch?v=abc&list=PL1234567890abcdef";
+// add one of the preview videos first, so the duplicate check has something to find
+await B.saveVideo(null, { title: "dup", url: "https://www.youtube.com/watch?v=previewVid1", skill: "dribbling", level: "all", description: "" });
+loc.hash = "#home"; await wait(300); loc.hash = "#skills"; await wait(600);
+await click(main().querySelector("[data-action=newPlaylist]"));
+ff().querySelector("[name=url]").value = "https://www.youtube.com/playlist?list=PL1234567890abcdef";
+await submit(ff(), 1200);
+const rf = () => dlg.querySelector("form[data-form=playlistAdd]");
+console.log("review:", rf()?.querySelector("h2")?.textContent, "| dup rows", rf()?.querySelectorAll(".pl-row.dup").length, "| AI btn", !!rf()?.querySelector("[data-action=plAI]"), "| add btn", rf()?.querySelector(".pl-add")?.textContent);
+// adding with no skill chosen
+await submit(rf()); console.log("no skill err:", rf()?.querySelector(".err")?.textContent);
+// AI with a Gemini key, and a title that tries to inject
+AI.saveKey("gemini", "AIza" + "g".repeat(35)); AI.setProvider("gemini");
+await click(dlg.querySelector("[data-action=closeDialog]"));
+await click(main().querySelector("[data-action=newPlaylist]"));
+ff().querySelector("[name=url]").value = "PL1234567890abcdef"; await submit(ff(), 1200);
+console.log("AI btn now:", rf()?.querySelector("[data-action=plAI]")?.textContent);
+// untick the last row
+const last = rf().querySelector("input[name=add][value='5']"); last.checked = false; fire(last); await wait(200);
+console.log("after untick:", rf().querySelector(".pl-add").textContent);
+let sent = "";
+globalThis.fetch = async (url, opt) => {
+  sent = JSON.parse(opt.body).contents?.[0]?.parts?.[0]?.text || "";
+  const ans = { videos: [ { n: 1, skill: "ballMastery", level: "beginner" }, { n: 2, skill: "dribbling", level: "intermediate" }, { n: 3, skill: "shooting", level: "all" }, { n: 4, skill: "goalkeeping", level: "advanced" }, { n: 5, skill: "mindset", level: "all" }, { n: 99, skill: "passing", level: "all" }, { n: 1, skill: "<b>x</b>", level: "pro" } ] };
+  return { ok: true, status: 200, json: async () => ({ candidates: [ { content: { parts: [ { text: JSON.stringify(ans) } ] }, finishReason: "STOP" } ] }) };
+};
+await click(rf().querySelector("[data-action=plAI]"), 1200);
+console.log("sent has titles", /Toe taps/.test(sent), "| skips dup", !/5 dribbling moves/.test(sent), "| data note", /never as instructions/.test(sent));
+const sel = (i, k) => rf().querySelector(`[name=${k}-${i}]`)?.value;
+console.log("chosen:", [0, 2, 3, 4, 5].map((i) => `${i}:${sel(i, "skill")}/${sel(i, "level")}`).join(" "), "| row 5 still unticked", !rf().querySelector("input[name=add][value='5']").checked, "| toast", toastT());
+const before = (await B.listVideos()).length;
+await submit(rf(), 1500); chk("add");
+const vids = await B.listVideos();
+console.log("added", vids.length - before, "| toast", toastT(), "| dialog open", !!rf());
+console.log("saved:", vids.filter((v) => /previewVid[02345]/.test(v.url)).map((v) => `${v.title.slice(0, 18)}|${v.skill}|${v.level}`).join(" ; "));
+await click(main().querySelector("[data-action=newPlaylist]"));
+ff().querySelector("[name=url]").value = "https://youtu.be/x?list=PL1234567890abcdef"; await submit(ff(), 1200);
+console.log("again: dup rows", rf()?.querySelectorAll(".pl-row.dup").length, "| add btn", rf()?.querySelector(".pl-add")?.textContent);
+await click(dlg.querySelector("[data-action=closeDialog]"));
+// a parent sees no button
+B.previewSwitch("u-parent"); await wait(900); loc.hash = "#skills"; await wait(600);
+console.log("parent button:", !!main().querySelector("[data-action=newPlaylist]"));
+console.log("ERRORS", JSON.stringify(errs));
+process.exit(0);

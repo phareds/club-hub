@@ -16,6 +16,8 @@ document.getElementById = function (id) { return document.querySelector("#" + St
 window.HTMLElement.prototype.scrollIntoView = function () {};
 process.on("unhandledRejection", (e) => errs.push("rej " + (e.stack || e)));
 console.error = (...a) => errs.push("console " + a.map(String).join(" "));
+const FP0 = Object.getPrototypeOf(document.createElement("form"));
+if (!("elements" in FP0)) Object.defineProperty(FP0, "elements", { configurable: true, get() { const f = this; return new Proxy({}, { get: (_, k) => f.querySelector(`[name="${String(k)}"]`) }); } });
 const dlg = document.getElementById("dlg");
 dlg.showModal = function () {}; dlg.close = function () { this.dispatchEvent(new window.Event("close")); };
 await import(root + "/js/app.js");
@@ -36,7 +38,7 @@ const f0 = plan.formations[0];
 f0.name = X("fname"); f0.notes = X("fnotes");
 for (const k of Object.keys(f0.roles)) { f0.roles[k].text = X("role" + k); f0.roles[k].name = X("rname" + k); }
 if (f0.rowNotes) f0.rowNotes = f0.rowNotes.map((_, i) => X("row" + i));
-plan.message = X("msg"); plan.goals = X("goals"); plan.parentTips = X("tips");
+plan.message = X("msg"); plan.goals = X("goals"); plan.parentTips = X("tips"); plan.outline = X("outline"); plan.template = true;
 plan.videos = [{ title: X("pvid"), url: JS }, { title: X("pvid2"), url: "https://www.youtube.com/watch?v=" + encodeURIComponent('"><b id=PWNyt>') }];
 plan.setPlays = (plan.setPlays || []).map((s) => ({ ...s, name: X("sp"), notes: X("spn") }));
 await B.savePlan("t1", plan); await B.savePlan("t2", plan);
@@ -52,6 +54,9 @@ for (const t of ["t1", "t2"]) {
 }
 const vids = await B.listVideos();
 for (const v of vids.slice(0, 3)) { const { id, ...d } = v; d.title = X("vt"); d.description = X("vd"); d.url = JS; await B.saveVideo(id, d); }
+await B.saveLibraryItem(null, { kind: "drill", title: X("libtitle"), skill: "passing", ages: ["U10"], minutes: 10, setup: X("libsetup"), steps: X("libsteps"), points: X("libpoints"), link: JS });
+B.playlistSample.push({ id: "xssVideo001", title: X("pltitle") });
+await B.saveLibraryItem(null, { kind: "plan", title: X("libplan"), skill: "passing", ages: [], minutes: 60, setup: "", steps: X("libplansteps"), points: "", link: "https://example.com/" + '"><b id=PWNliblink>' });
 await B.addInvite(X("inv").toLowerCase().replace(/\s/g, "") + "@x.com", "t1").catch(() => {});
 // AI answers with attack text
 globalThis.fetch = async (url, opt = {}) => {
@@ -60,7 +65,7 @@ globalThis.fetch = async (url, opt = {}) => {
   if (String(url).endsWith("/usage")) return J(200, { day: "d", mine: 1, perCoach: 10, club: 1, perDay: 100 });
   if (!s) return J(200, { text: X("aitext") });
   if (s.properties?.weeks) return J(200, { text: JSON.stringify({ weeks: [{ title: X("aiw"), parentMessage: X("aip"), homePractice: X("aih"), sessions: [{ name: X("ais"), mainSkill: "passing", alsoWorkOn: X("aia"), focus: X("aif"), plan: X("aipl") }] }] }) });
-  if (s.properties?.goals) return J(200, { text: JSON.stringify({ message: X("aim"), goals: X("aig"), parentTips: X("ait") }) });
+  if (s.properties?.goals) return J(200, { text: JSON.stringify({ message: X("aim"), goals: X("aig"), parentTips: X("ait"), outline: X("aio") }) });
   if (s.properties?.roles) return J(200, { text: JSON.stringify({ notes: X("ain"), roles: Object.fromEntries(Object.keys(s.properties.roles.properties).map((k) => [k, X("air" + k)])) }) });
   return J(200, { text: JSON.stringify({ notes: X("aix"), focus: X("aifx"), plan: X("aiplx") }) });
 };
@@ -77,8 +82,8 @@ const scan = (where) => {
     if (el.tagName === "SCRIPT" && /alert/.test(el.textContent)) finds.push(`${where}: script element`);
   }
 };
-const routes = ["#home", "#team-t1", "#team-t2", "#plan-t1", "#plan-t2", "#planedit-t1", "#teams", "#skills", "#skills-passing", "#way", "#coach", "#start", "#start-t2", "#ai", "#ai-t2", "#ai-settings", "#prompts", "#admin", "#families", "#me",
-  '#team-"><img src=x onerror=alert(9) id=PWNhash>', '#plan-<b id=PWNhash2>', '#planedit-<b id=PWNhash3>', '#skills-<b id=PWNhash4>', '#start-<b id=PWNhash5>', '#ai-<b id=PWNhash6>', '#way-<b id=PWNhash7>'];
+const routes = ["#home", "#team-t1", "#team-t2", "#plan-t1", "#plan-t2", "#planedit-t1", "#teams", "#skills", "#skills-passing", "#way", "#coach", "#start", "#start-t2", "#library", "#templates", "#planedit-t2", "#ai-settings", "#prompts", "#admin", "#families", "#me",
+  '#team-"><img src=x onerror=alert(9) id=PWNhash>', '#plan-<b id=PWNhash2>', '#planedit-<b id=PWNhash3>', '#skills-<b id=PWNhash4>', '#start-<b id=PWNhash5>', '#templates-<b id=PWNhash6>', '#way-<b id=PWNhash7>'];
 const roles = ["", "u-new", "u-wait", "u-pending", "u-parent", "u-p3", "u-coach", "u-coach2", "u-admin"];
 let pages = 0;
 for (const r of roles) {
@@ -92,11 +97,20 @@ for (const r of roles) {
   if (r === "u-coach" || r === "u-admin") {
     loc.hash = "#planedit-t2"; await wait(600);
     for (const b of document.querySelectorAll("[data-action=aiHelp]")) { b.click(); await wait(400); scan(`${r} aiHelp ${b.dataset.kind}`); }
-    loc.hash = "#prompts"; await wait(500);
-    const ask = document.querySelector("[data-action=askMyAI]"); if (ask) { ask.click(); await wait(500); scan(`${r} prompts answer`); }
-    loc.hash = "#ai-t2"; await wait(600);
-    const f = document.querySelector("form[data-form=aiAsk]");
-    if (f) { f.dispatchEvent(new window.Event("submit", { bubbles: true, cancelable: true })); await wait(800); scan(`${r} ai plan review`); }
+    // library dialogs and the week form's picker
+    loc.hash = "#library"; await wait(600);
+    for (const b of [...document.querySelectorAll("[data-action=libEdit],[data-action=libCopy]")].slice(0, 3)) { b.click(); await wait(300); scan(`${r} lib dialog`); }
+    loc.hash = "#team-t2"; await wait(600);
+    const nw = document.querySelector("[data-action=newWeek]"); if (nw) { nw.click(); await wait(500); scan(`${r} week form`); }
+    // copying a template into another team
+    loc.hash = "#planedit-t3"; await wait(800); scan(`${r} template picker`);
+    const use = document.querySelector("[data-action=useTemplate]"); if (use) { use.click(); await wait(900); scan(`${r} template copied`); }
+    // a YouTube playlist with a hostile title
+    loc.hash = "#skills"; await wait(600);
+    const np = document.querySelector("[data-action=newPlaylist]");
+    if (np) { np.click(); await wait(300); const f = document.querySelector("form[data-form=playlistFind]"); f.querySelector("[name=url]").value = "PL1234567890abcdef"; f.dispatchEvent(new window.Event("submit", { bubbles: true, cancelable: true })); await wait(900); scan(`${r} playlist review`);
+      const af = document.querySelector("form[data-form=playlistAdd]"); af?.querySelectorAll("select[name^=skill-]").forEach((s) => s.querySelectorAll("option")[1]?.setAttribute("selected", ""));
+      af?.dispatchEvent(new window.Event("submit", { bubbles: true, cancelable: true })); await wait(1200); scan(`${r} playlist added`); loc.hash = "#skills"; await wait(600); scan(`${r} skills after playlist`); }
     // play a video thumbnail
     for (const p of [...document.querySelectorAll("[data-action=play]")].slice(0, 2)) { p.click(); await wait(100); }
     scan(`${r} play`);
