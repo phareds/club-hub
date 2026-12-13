@@ -7,8 +7,10 @@
 //   2. checks the person is an approved coach or the administrator (parents and
 //      anyone else are refused),
 //   3. checks the administrator has switched Club AI on in the website,
-//   4. counts requests, and stops at the daily limits for each coach and for the club,
-//   5. only then asks Claude, and sends the answer back.
+//   4. counts requests, and stops at any daily or monthly limit the administrator has set,
+//   5. removes every child's name the club has stored for the coach's teams (a second check:
+//      the website already removes them), so no child's name ever reaches the AI,
+//   6. only then asks Claude, and sends the answer back.
 // It also lists the videos in a public or unlisted YouTube playlist (GET /playlist?list=...),
 // so coaches can add a whole playlist to the Skills library. That doesn't use Club AI requests.
 //
@@ -16,14 +18,17 @@
 //   ANTHROPIC_API_KEY  (Secret)  the club's key. Only the administrator types it in.
 //   USAGE              (KV namespace binding) where the daily counts are kept.
 //   BURST              (Rate limiting binding, optional) stops anyone firing many requests at once.
+//                      While it's connected, "No limit set" in the website means no daily or monthly
+//                      limit. Without it, the hard limits below always apply.
 //   FIREBASE_PROJECT   (Text, optional) defaults to lusc-club-hub
 //   ALLOWED_ORIGIN     (Text, optional) defaults to https://phareds.github.io
 //   MODEL              (Text, optional) defaults to claude-opus-5-5
 //   YOUTUBE_API_KEY    (Secret, optional) a YouTube Data API key, so a playlist import gets every video (up to 200).
 //                      Without it, YouTube's public feed gives only a playlist's 15 newest videos.
 
-const HARD_PER_COACH = 50;   // the most any coach can use in a day, whatever the website says
-const HARD_PER_DAY = 400;    // the most the whole club can use in a day, whatever the website says
+const HARD_PER_COACH = 500;     // the most a coach's daily limit can be set to (and the limit when none is set and BURST is missing)
+const HARD_PER_DAY = 5000;      // the same for the whole club's daily limit
+const HARD_PER_MONTH = 100000;  // the same for the whole club's monthly limit
 const MAX_INPUT = 8000;      // longest request, in characters
 const MAX_SCHEMA = 12000;    // longest reply shape, in characters
 const MAX_BODY = 40000;      // biggest request the helper will read, in bytes
@@ -84,15 +89,19 @@ export default {
       catch (e) { return no(e.status || 502, e.status ? e.message : "Couldn't read that playlist from YouTube just now. Please try again."); }
     }
     if (!cfg?.enabled) return no(403, "The club administrator has switched Club AI off.");
-    const perCoach = clamp(cfg.perCoach, 1, HARD_PER_COACH, 15);
-    const perDay = clamp(cfg.perDay, 1, HARD_PER_DAY, 150);
+    // Limits the administrator set in the website: 0 or blank means "No limit set". "No limit" only
+    // works while the per-minute limit (BURST) is connected, so nobody can flood the club's account;
+    // without it, the hard limits apply.
+    const limit = (v, hard) => (Number.isInteger(v) && v > 0 ? Math.min(v, hard) : env.BURST ? null : hard);
+    const coachDay = limit(cfg.coachDay, HARD_PER_COACH), clubDay = limit(cfg.clubDay, HARD_PER_DAY), clubMonth = limit(cfg.clubMonth, HARD_PER_MONTH);
+    const unset = [cfg.coachDay, cfg.clubDay, cfg.clubMonth].some((v) => !(Number.isInteger(v) && v > 0));
 
-    const day = new Date().toLocaleDateString("en-CA", { timeZone: "Australia/Melbourne" });
-    const kDay = `day:${day}`, kMe = `coach:${day}:${uid}`;
-    const [usedDay, usedMe] = (await Promise.all([env.USAGE.get(kDay), env.USAGE.get(kMe)])).map((v) => parseInt(v || "0", 10) || 0);
+    const day = new Date().toLocaleDateString("en-CA", { timeZone: "Australia/Melbourne" }), month = day.slice(0, 7);
+    const kDay = `day:${day}`, kMe = `coach:${day}:${uid}`, kMonth = `month:${month}`;
+    const [usedDay, usedMe, usedMonth] = (await Promise.all([env.USAGE.get(kDay), env.USAGE.get(kMe), env.USAGE.get(kMonth)])).map((v) => parseInt(v || "0", 10) || 0);
 
     if (request.method === "GET" && url.pathname === "/usage") {
-      return reply(200, { day, mine: usedMe, perCoach, ...(role === "admin" ? { club: usedDay, perDay } : {}) });
+      return reply(200, { day, month, mine: usedMe, coachDay, ...(role === "admin" ? { club: usedDay, clubDay, clubMonthUsed: usedMonth, clubMonth, ...(unset && !env.BURST ? { hardLimits: true } : {}) } : {}) });
     }
     if (request.method !== "POST" || url.pathname !== "/ask") return no(404, "Not found.");
 
@@ -117,11 +126,20 @@ export default {
       const { success } = await env.BURST.limit({ key: uid });
       if (!success) return no(429, "Please wait a minute before asking again.");
     }
-    if (usedMe >= perCoach) return no(429, `You've used your ${perCoach} Club AI requests for today. They reset at midnight.`);
-    if (usedDay >= perDay) return no(429, "The club has used all of today's Club AI requests. They reset at midnight.");
+    if (coachDay !== null && usedMe >= coachDay) return no(429, `You've used your ${coachDay} Club AI requests for today. They reset at midnight.`);
+    if (clubDay !== null && usedDay >= clubDay) return no(429, "The club has used all of today's Club AI requests. They reset at midnight.");
+    if (clubMonth !== null && usedMonth >= clubMonth) return no(429, "The club has used all of this month's Club AI requests. They reset on the 1st.");
     // Count the request before asking, so a burst of requests can't slip past the limits.
     const ttl = { expirationTtl: 60 * 60 * 48 };
-    await Promise.all([env.USAGE.put(kDay, String(usedDay + 1), ttl), env.USAGE.put(kMe, String(usedMe + 1), ttl)]);
+    await Promise.all([env.USAGE.put(kDay, String(usedDay + 1), ttl), env.USAGE.put(kMe, String(usedMe + 1), ttl),
+      env.USAGE.put(kMonth, String(usedMonth + 1), { expirationTtl: 60 * 60 * 24 * 40 })]);
+
+    // Second check that no child's name reaches the AI: read the names stored for the coach's teams
+    // (as the coach, so the club's rules apply) and swap each one for "the player".
+    let names;
+    try { names = await teamNames(project, token, person, body.teamId); }
+    catch { return no(502, "Couldn't check your club account just now. Please try again."); }
+    const clean = scrubDeep({ user, extra, schema }, names).value;
 
     let res, data;
     try {
@@ -133,8 +151,8 @@ export default {
           max_tokens: maxTokens,
           system: SYSTEM,
           // The page's own guidance goes with the request, below the club's rules, not beside them.
-          messages: [{ role: "user", content: extra ? `Guidance from the Club Hub page:\n${extra}\n\nThe coach's request:\n${user}` : user }],
-          output_config: { effort: "medium", ...(schema ? { format: { type: "json_schema", schema } } : {}) },
+          messages: [{ role: "user", content: clean.extra ? `Guidance from the Club Hub page:\n${clean.extra}\n\nThe coach's request:\n${clean.user}` : clean.user }],
+          output_config: { effort: "medium", ...(clean.schema ? { format: { type: "json_schema", schema: clean.schema } } : {}) },
         }),
       });
       data = await res.json().catch(() => ({}));
@@ -148,7 +166,7 @@ export default {
     if (data.stop_reason === "refusal") return no(422, "The AI declined this request. Try rewording it.");
     if (data.stop_reason === "max_tokens") return no(422, "The answer was too long to finish. Try asking for less.");
     const text = (data.content || []).filter((b) => b.type === "text").map((b) => b.text).join("");
-    return reply(200, { text, left: Math.max(0, perCoach - usedMe - 1) });
+    return reply(200, { text, left: coachDay === null ? null : Math.max(0, coachDay - usedMe - 1) });
   },
 };
 
@@ -187,18 +205,62 @@ async function playlist(list, apiKey) {
   return { videos, complete: videos.length < 15, source: "feed" };
 }
 
-const clamp = (v, lo, hi, d) => (Number.isInteger(v) ? Math.min(hi, Math.max(lo, v)) : d);
-
 // Read a Firestore document as the signed-in person, so the club's security rules apply.
+const value = (v, depth = 0) => (!v || depth > 10 ? null
+  : "stringValue" in v ? v.stringValue : "booleanValue" in v ? v.booleanValue
+  : "integerValue" in v ? parseInt(v.integerValue, 10) : "doubleValue" in v ? v.doubleValue
+  : "arrayValue" in v ? (v.arrayValue.values || []).map((x) => value(x, depth + 1))
+  : "mapValue" in v ? fields(v.mapValue.fields, depth + 1) : null);
+const fields = (f, depth = 0) => { const out = {}; for (const [k, v] of Object.entries(f || {})) out[k] = value(v, depth); return out; };
 async function readDoc(project, path, token) {
   const r = await fetch(`https://firestore.googleapis.com/v1/projects/${project}/databases/(default)/documents/${path}`, { headers: { Authorization: `Bearer ${token}` } });
   if (r.status === 404 || r.status === 403) return null;
   if (!r.ok) throw new Error(`firestore ${r.status}`);
-  const d = await r.json(), out = {};
-  for (const [k, v] of Object.entries(d.fields || {})) {
-    out[k] = "stringValue" in v ? v.stringValue : "booleanValue" in v ? v.booleanValue : "integerValue" in v ? parseInt(v.integerValue, 10) : "doubleValue" in v ? v.doubleValue : null;
+  const d = await r.json();
+  return fields(d.fields);
+}
+
+// ---------- children's names: never sent to the AI ----------
+// Every child's name stored on the positions of the coach's teams (and the team the page is working on).
+async function teamNames(project, token, person, pageTeam) {
+  const ok = (t) => typeof t === "string" && /^[A-Za-z0-9_-]{1,64}$/.test(t);
+  const teams = [...new Set([person?.teamId, ...(Array.isArray(person?.teamIds) ? person.teamIds : []), pageTeam].filter(ok))].slice(0, 12);
+  const docs = await Promise.all(teams.map((t) => readDoc(project, `teams/${t}/lineup/current`, token)));
+  const names = [];
+  for (const d of docs) for (const m of Array.isArray(d?.players) ? d.players : []) {
+    if (m && typeof m === "object") for (const v of Object.values(m)) if (typeof v === "string" && v.trim()) names.push(v);
   }
-  return out;
+  return names;
+}
+// A copy of docs/js/names.js in the website: keep the two the same.
+const WORDS = new Set(("will may grace hope rose mark bill jack max sunny ray faith joy june april august art pat sue rob " +
+  "bob dawn eve ivy lily daisy holly hunter mason chase hunter reed river rocky sky storm summer autumn winter penny ruby " +
+  "amber pearl jade crystal brook cliff dale glen heath lane miles sage scout shepherd skip sonny tad wade woody pip bud " +
+  "drew gene guy hazel harmony honey iris jay jewel kit lark lucky melody misty olive poppy robin rusty sandy " +
+  "sterling stone taylor tucker victory violet willow wren").split(" "));
+const escRe = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+function nameList(names) {
+  const out = new Set();
+  for (const raw of names || []) {
+    const full = String(raw || "").replace(/\s+/g, " ").trim();
+    if (full.length < 2) continue;
+    const plain = full.normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+    for (const n of new Set([full, plain])) {
+      out.add(n);
+      for (const w of n.split(/[\s-]+/)) if (w.length >= 3) out.add(w);
+    }
+  }
+  return [...out].sort((a, b) => b.length - a.length);
+}
+function scrubDeep(input, names) {
+  const list = nameList(names);
+  const re = list.length ? new RegExp(`(?<![\\p{L}\\p{N}])(?:${list.map(escRe).join("|")})(?![\\p{L}\\p{N}])`, "giu") : null;
+  let count = 0;
+  const one = (s) => (re ? s.replace(re, (m) => (WORDS.has(m.toLowerCase()) && m[0] === m[0].toLowerCase() ? m : (count++, "the player"))) : s);
+  const walk = (v, depth) => (depth > 20 ? v : typeof v === "string" ? one(v)
+    : Array.isArray(v) ? v.map((x) => walk(x, depth + 1))
+    : v && typeof v === "object" ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, walk(x, depth + 1)])) : v);
+  return { value: walk(input, 0), count };
 }
 
 // Check a Firebase sign-in token: Google's signature, the club's project, and not expired.
