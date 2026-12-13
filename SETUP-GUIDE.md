@@ -5,12 +5,12 @@ This guide takes you from the downloaded files to a live website your coaches an
 **How it fits together**
 
 - **GitHub** holds the website's own files (the pages, code and club photos). Its free **GitHub Pages** service puts the site online and updates it by itself a minute or two after you change a file.
-- **Google Firebase** handles sign-in (Google or Microsoft) and keeps the club's private database: who belongs to which team, coach and family approval, season plans, weekly posts, the skills video list and video ratings.
+- **Google Firebase** handles sign-in (Google or Microsoft) and keeps the club's private database: who belongs to which team, coach and family approval, Team Foundations, weekly posts, the skills video list and video ratings.
 - Coaches edit the content on the site itself, and everyone sees the change straight away. Everyone signs in with Google (or Microsoft), and nobody needs a GitHub account except you.
 
 **What it costs:** nothing. Firebase's free "Spark" plan needs no credit card. It includes sign-in for up to 50,000 people a month, and a database allowance of 50,000 reads and 20,000 writes a day. GitHub Pages is free for a public repository, with room for a 1 GB site and about 100 GB of visits a month. This site is about 1 MB.
 
-**One thing to know first:** on GitHub's free plan the repository that holds the website must be **public**, so anyone who finds it can read the website's code and see the club photos. The club's content is not there: season plans, weekly posts and the video list live in the private database, and only signed-in, approved club members can read them. Even so, please keep children's names and personal details out of everything coaches write. The edit screens remind coaches of this.
+**One thing to know first:** on GitHub's free plan the repository that holds the website must be **public**, so anyone who finds it can read the website's code and see the club photos. The club's content is not there: Team Foundations, weekly posts and the video list live in the private database, and only signed-in, approved club members can read them. Even so, please keep children's names and personal details out of everything coaches write. The edit screens remind coaches of this.
 
 **What you need:** a computer (Mac or Windows) and a Google account. Use accounts the club can keep long term, such as a club Gmail, so the site isn't tied to one person.
 
@@ -183,11 +183,11 @@ When that family signs in for the first time and taps **Join team**, they go str
 
 Pre-approval works with Google sign-in. Microsoft sign-ins don't always confirm the email address, so a family using Microsoft may still wait for approval.
 
-To remove a coach later, tap **Remove** next to their name in Admin. They can't read or change anything after that. To remove a team, tap **Delete** next to it in Admin; its season plan, weekly posts and pre-approved emails are deleted too.
+To remove a coach later, tap **Remove** next to their name in Admin. They can't read or change anything after that. To remove a team, tap **Delete** next to it in Admin; its Team Foundations, weekly posts and pre-approved emails are deleted too.
 
 ### A new season
 
-**Copying a team into the new year.** A coach opens their team page and taps **Copy to a new season**. They type the new team name (for example `U11 Lions`) and year, and choose what to bring across: the season plan (with formations and set pieces) and the weekly posts. Weekly posts move to the same week next year, so the coach only needs to adjust them. You can copy any team the same way.
+**Copying a team into the new year.** A coach opens their team page and taps **Copy to a new season**. They type the new team name (for example `U11 Lions`) and year, and choose what to bring across: the Team Foundations (with formations and set pieces) and the weekly posts. Weekly posts move to the same week next year, so the coach only needs to adjust them. You can copy any team the same way.
 
 - A coach can move straight to the new team, or untick **Move me to the new team now** to keep running this season while they get next season ready. They move later with the button on their home page.
 - Families and coaches on the old team see a **Move to this team** button on their home page. Moving across this way doesn't need approving again.
@@ -203,12 +203,12 @@ To remove a coach later, tap **Remove** next to their name in Admin. They can't 
 
 Approved coaches see **Edit** and **+ Add** buttons for their own team. The admin can edit every team.
 
-**Season plan**
+**Team Foundations**
 
-1. Open **My team** and tap **Edit season plan** (or **Write season plan**).
+1. Open **My team** and tap **Edit Team Foundations** (or **Write Team Foundations**).
 2. Make the changes:
    - **General message:** type in the boxes.
-   - **Month by month:** under the season outline, each month (March to September to start) has a focus and a box for what the team will work on. **+ Add a month** and **+ Add an earlier month** add more (up to 12), and **Remove** takes one away. Months left empty aren't saved. The team's season plan shows them as **The season, month by month**, and the team page shows **This month**.
+   - **Month by month:** under the season outline, each month (March to September to start) has a focus and a box for what the team will work on. **+ Add a month** and **+ Add an earlier month** add more (up to 12), and **Remove** takes one away. Months left empty aren't saved. The Team Foundations shows them as **The season, month by month**, and the team page shows **This month**.
    - **Formations:** pick the match format, then up to 4 formations. For each one, tap a square on the pitch to put the ball there, then drag players to where they should stand. Tap a player to show their area (the yellow box), and drag its corners to resize it.
    - **Set pieces:** under Attacking and Defending, tap **+ Add** for corners, free kicks or goal kicks (up to 4 variations each). Drag the players, the ball and the target circle. **⇄ Flip to the other side** swaps the drawing from left to right.
    - **Videos:** paste links and short titles.
@@ -218,8 +218,8 @@ Everyone sees the change straight away (they may need to reopen the page).
 
 **Getting started guide:** new coaches see a card on their home page, **Getting started: 0 of 4 done**, and the guide is always in **Coach > Getting started guide**. It has four steps:
 
-1. **Your Season Plan** opens the season plan at the top: goals, a note for parents and the team's format.
-2. **Your season, month by month** opens the season plan at the months.
+1. **Your Team Foundations** opens the Team Foundations at the top: goals, a note for parents and the team's format.
+2. **Your season, month by month** opens the Team Foundations at the months.
 3. **Your weekly training** adds a week, or plans several at once. The club's drills and session plans are in each session of the week form.
 4. **Train at home** starts a playlist (below).
 
@@ -231,17 +231,17 @@ Coaches can start the guide at any time, **Skip for now** on any step and come *
 
 **Getting started quickly:** the **Coach** button opens the coaches' corner.
 
-- **Quick start** asks a team's age group and level, then fills in a starter season plan, formations and set pieces. For the weekly focus, the coach picks how many weeks (1 to 10, 4 to start), how many training sessions a week (1 to 3), and either "Let the Club Hub decide" or their own choice: a main skill and an "also work on" skill (like fitness or teamwork) for week 1 training 1, week 1 training 2, and so on. Coaches can drag the weeks into a different order, or use the arrows on each week. Coming back later adds the next weeks after the team's last post. U7 to U9 play 7v7, U10 to U12 play 9v9, and U13 and up play 11v11.
+- **Quick start** asks a team's age group and level, then fills in starter Team Foundations, formations and set pieces. For the weekly focus, the coach picks how many weeks (1 to 10, 4 to start), how many training sessions a week (1 to 3), and either "Let the Club Hub decide" or their own choice: a main skill and an "also work on" skill (like fitness or teamwork) for week 1 training 1, week 1 training 2, and so on. Coaches can drag the weeks into a different order, or use the arrows on each week. Coming back later adds the next weeks after the team's last post. U7 to U9 play 7v7, U10 to U12 play 9v9, and U13 and up play 11v11.
 - **Plan more weeks** on a team page opens the quick start for that team. **+ Add a week** adds one week at a time: picking a skill for a session fills in a club idea, and **+ Another session** adds a third.
 - **Drills and session plans** is the coaches' shared library. Any coach can add a drill or a session plan, and every coach can see them all. Only the coach who added an item, or you, can change or remove it. When a coach writes a week, **Use a drill or session plan** fills in a session from the library. **Club ideas** shows the club's starter ideas for a level, and a coach can copy one into the library to change it.
-- **Season plan templates:** in the season plan editor, a coach can tick **Share this season plan as a template for {year}**. Other coaches then see it under **Coach > Season plan templates**, and at the top of their own season plan editor, and can use it as a starting point. Copying fills in their editor only: nothing is saved until they check it and tap **Save**, and their copy isn't shared unless they tick the box themselves.
-- **Talk it through with AI:** the season plan editor has an AI box at the top (for the welcome, goals, parent tips and outline) and another in part 4 (for what each position does in the formation). The weekly post editor has one too (for the week's title, each session's focus and notes). The coach types, or taps **🎤 Speak** and talks, then taps **Send**. The AI's answer comes back split into the boxes it would fill. For each one the coach can **Use it**, change the words first, **Ask AI to change it**, or **Discard** it. **Use all** fills every box at once. Nothing is saved until the coach checks the page and taps **Save**.
+- **Team Foundations templates:** in the Team Foundations editor, a coach can tick **Share your Team Foundations as a template for {year}**. Other coaches then see it under **Coach > Team Foundations templates**, and at the top of their own Team Foundations editor, and can use it as a starting point. Copying fills in their editor only: nothing is saved until they check it and tap **Save**, and their copy isn't shared unless they tick the box themselves.
+- **Talk it through with AI:** the Team Foundations editor has an AI box at the top (for the welcome, goals, parent tips and outline) and another in part 4 (for what each position does in the formation). The weekly post editor has one too (for the week's title, each session's focus and notes). The coach types, or taps **🎤 Speak** and talks, then taps **Send**. The AI's answer comes back split into the boxes it would fill. For each one the coach can **Use it**, change the words first, **Ask AI to change it**, or **Discard** it. **Use all** fills every box at once. Nothing is saved until the coach checks the page and taps **Save**.
   - **Voice** uses the browser's own speech-to-text. In Chrome, the audio goes to Google to be turned into words; in Safari, to Apple. Browsers without it (such as Firefox) don't show the button, and the coach can use the microphone on their phone's keyboard instead.
   - With **Club AI** (Part 14): the club pays, and coaches need no key.
   - With their own Claude, ChatGPT or Gemini key, added in **AI settings**: the key stays in that coach's browser only. It's never saved in the club's database. Each request goes straight from the coach's browser to that AI company and is billed to the coach's own account.
   - AI also suggests a skill and level for each video in a YouTube playlist (below).
-- **Renaming positions:** in the season plan editor, part 3, pick a player above the pitch to change their short label (up to 4 letters, such as SW) and their position name. The new names show on the pitch, the role list and the team's plan.
-- **Children's names on positions:** in the same place, a coach can type the first name of the child who plays a position. It then shows as, for example, **GK (Johnny)** on the pitch and in the role list. Only that team's coaches and parents, and you, can see it. The names are kept apart from the season plan, so they're never copied into a template or another team, and they're never sent to the AI: before anything goes to the AI, the site swaps every name saved on the team's positions for "the player", and the Club AI helper checks again and does the same.
+- **Renaming positions:** in the Team Foundations editor, part 3, pick a player above the pitch to change their short label (up to 4 letters, such as SW) and their position name. The new names show on the pitch, the role list and the team's plan.
+- **Children's names on positions:** in the same place, a coach can type the first name of the child who plays a position. It then shows as, for example, **GK (Johnny)** on the pitch and in the role list. Only that team's coaches and parents, and you, can see it. The names are kept apart from the Team Foundations, so they're never copied into a template or another team, and they're never sent to the AI: before anything goes to the AI, the site swaps every name saved on the team's positions for "the player", and the Club AI helper checks again and does the same.
 - **All levels:** everywhere a level is chosen (Quick start, AI prompts, club ideas, videos), **All levels** is a choice too. It's for a team of mixed abilities, or a video that suits everyone. On the Skills page, an All levels video shows under every level.
 - **Skills:** the videos are sorted into ball mastery, dribbling, first touch, passing, shooting, defending, goalkeeping, fitness and agility, fun games, patterns of play, formation and structure, and **Mindset** (confidence, focus, effort and handling mistakes).
 - **Add a YouTube playlist** (Skills page, coaches only): paste a playlist link and the site lists its videos, with each video's YouTube title as its name. With Club AI or their own key, **Choose skills and levels with AI** suggests a skill and level for each video. The coach can change any choice, untick videos they don't want, and nothing is added until they tap **Add**. Videos already in the library are marked and skipped. It uses the Club AI helper to read the playlist, so it needs Part 14 set up. Without a YouTube key it gets the 15 newest videos in the playlist; Part 14e adds the key that gets them all (up to 200).
@@ -315,7 +315,7 @@ The site uses six of the club photos you shared, in the `docs/img` folder. I shr
 | File | Where it shows | Photo |
 |---|---|---|
 | hero.jpg, hero-sm.jpg | Front page and team pages | The big night-time club group under the lights |
-| training.jpg | Season plan pages | Night training, taken from a distance |
+| training.jpg | Team Foundations pages | Night training, taken from a distance |
 | training2.jpg | Skills library and Me page | Night training, taken from a distance |
 | clubday.jpg | Teams page | Club day group on the pitch |
 | coaches.jpg | Admin and Families pages | The coaches' meeting |
@@ -437,9 +437,9 @@ If a build ever fails, the helper that was already live keeps working. Open the 
 - For a family waiting for approval: the email they signed in with, so their coach can recognise them. It's deleted when they're approved. If they're turned down, their whole request is deleted.
 - Pre-approved emails, and the team each one is for. Each is deleted when that family first signs in and joins, or when a coach or you remove it, or when you delete that team.
 - Teams: team name, year, whether it's retired, and, for a team copied into a new season, which team it came from and the account that copied it.
-- Each team's season plan (formations, player areas, set pieces and videos) and weekly posts. Coaches' names aren't saved with them.
+- Each team's Team Foundations (formations, player areas, set pieces and videos) and weekly posts. Coaches' names aren't saved with them.
 - The coaches' drills and session plans library: each item's text and the sign-in ID of the coach who added it, so only they (or you) can change it.
-- Whether a season plan is shared as a template for its year.
+- Whether a team's Team Foundations are shared as a template for its year.
 - The skills video list, each person's own video ratings (so they can change their mind), and a running count of Good / OK / Not useful on each video.
 - Each team's Train at home playlists: the name, skill, words and links the coach typed or said. Only that team's coaches and approved parents, and you, can read them.
 - Children's first names, only where a coach has typed one against a position, kept in a separate record for each team (`lineup`) that only that team's coaches and parents, and you, can read. No ages, photos or contact details for children. Approved parents' names and emails aren't stored, so the Admin page shows parent counts per team, not a list.
