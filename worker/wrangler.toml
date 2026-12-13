@@ -1,0 +1,24 @@
+# Cloudflare settings for the Club AI helper (the "lusc-club-ai" Worker).
+# Cloudflare reads this file when it deploys the helper from GitHub, so it must
+# match what the Worker already has. The club's Claude key is NOT here: it stays
+# a secret in Cloudflare (ANTHROPIC_API_KEY) and deploys keep it.
+name = "lusc-club-ai"
+main = "club-ai-worker.js"
+compatibility_date = "2026-12-01"
+workers_dev = true
+# Keep any variables added in the Cloudflare dashboard.
+keep_vars = true
+
+# Daily and monthly request counts.
+[[kv_namespaces]]
+binding = "USAGE"
+id = "cecd6ddf8f934e83a921ccdd0be13d93"
+
+# At most 4 requests a minute for each coach.
+[[ratelimits]]
+name = "BURST"
+namespace_id = "1001"
+
+  [ratelimits.simple]
+  limit = 4
+  period = 60
