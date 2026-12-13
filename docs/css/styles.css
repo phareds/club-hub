@@ -836,3 +836,39 @@ button[aria-pressed="true"], button[aria-pressed="true"]:hover {
 }
 .form-tabs button.add { border-style: dashed; color: var(--muted); background: #fff; }
 .btool.on .dot { box-shadow: 0 0 0 1px rgba(255,255,255,.6); }
+
+/* Save button at the end of each part of the Team Foundations editor */
+.part-save { display: flex; align-items: center; justify-content: flex-end; gap: 12px; flex-wrap: wrap; margin-top: 4px; padding-top: 12px; border-top: 1px solid var(--line); }
+.part-save .part-state { margin: 0; color: var(--green); font-weight: 600; }
+.part-save.dirty .part-state { color: var(--amber); }
+.part-save .part-state[data-err] { color: var(--red-dark); }
+.part-save .btn[disabled] { opacity: .55; cursor: default; }
+
+/* Part 4: the short label and child's name keep their own size, so they don't stretch into wide red bars */
+.role-edit .row.wrap > .abbr, .role-edit .row.wrap > .kid { flex: 0 0 auto; }
+.role-edit .row.wrap > input { flex: 1 1 200px; }
+
+/* Ball position tabs */
+.moment-tabs { margin: 4px 0 12px; }
+.var-tabs button.add { border-style: dashed; color: var(--muted); background: #fff; }
+.moment-head { margin: 0 0 4px; }
+.moment-edit { border-top: 1px solid var(--line); padding-top: 12px; margin-top: 8px; }
+.moment-edit h4 { margin: 0; }
+.moment-row { display: grid; gap: 4px; }
+.moment-who { display: flex; align-items: center; gap: 8px; font-weight: 600; }
+.moment-list { list-style: none; padding: 0; margin: 8px 0 0; display: grid; gap: 8px; }
+.moment-list li { display: flex; gap: 8px; align-items: flex-start; }
+.moment-list .abbr { flex: 0 0 auto; }
+.moment-now { background: var(--red-soft); border-radius: 10px; padding: 8px 10px; }
+
+/* Up to 3 videos for a formation, a ball position or a kind of set piece */
+.sec-vids { display: grid; gap: 8px; margin-top: 10px; }
+.sec-vids-head { margin: 0; }
+.sec-vids > .btn { justify-self: start; }
+.sec-videos { margin-top: 8px; }
+
+/* ---------- example teams (?examples) ---------- */
+.examples-bar { background: #0f3b2e; }
+.examples-bar strong { background: #7fe0b5; color: #04291d; }
+.template-pick .template-group { font-size: .95rem; margin: 14px 0 4px; }
+.section-title { font-size: 1.15rem; margin: 18px 0 6px; }
