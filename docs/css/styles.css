@@ -292,6 +292,10 @@ details.earlier summary { cursor: pointer; font-weight: 800; padding: 12px 0; co
 .pitch .pl circle { fill: var(--red); stroke: #fff; stroke-width: .5; }
 .pitch .pl.gk circle { fill: #111; }
 .pitch .pl text { font-size: 2.3px; font-weight: 800; fill: #fff; text-anchor: middle; pointer-events: none; font-family: system-ui, sans-serif; }
+.pitch .pl text.kid { font-size: 2px; font-weight: 700; fill: #fff; stroke: rgba(0,0,0,.65); stroke-width: .45px; paint-order: stroke; }
+.kid { font-weight: 600; }
+.role-chip .kid { font-size: .82em; margin-left: 2px; }
+.kid-note { margin-top: 0; }
 .pitch .pl[data-action] { cursor: pointer; }
 .pitch.has-sel .pl:not(.on) { opacity: .45; }
 .pitch .pl.on circle { stroke: #ffe600; stroke-width: .8; }
@@ -472,8 +476,17 @@ div.pick-row { grid-template-columns: 6.5rem 1fr; }
 .ai-answer .answer-text { white-space: normal; line-height: 1.5; }
 @media (max-width: 560px) { .pick-weeks[data-reorder] .pick-week { padding-right: .75rem; padding-top: 2.9rem; } }
 /* AI help on the planning pages */
-.ai-help { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem .75rem; }
-.ai-help .btn { border-style: dashed; }
+/* AI help, by voice or typing */
+.card.ai-panel { border: 2px dashed var(--red); background: #fff; }
+.ai-panel h3 { margin: 0; }
+.ai-panel textarea { width: 100%; }
+.ai-panel .mic[aria-pressed="true"] { background: var(--red); border-color: var(--red); color: #fff; }
+.mic-live { font-style: italic; margin: 0; }
+.ai-prop { border-left: 4px solid var(--line); padding: .5rem 0 .5rem .75rem; }
+.ai-prop.used { border-left-color: #2e7d32; }
+.ai-prop label { font-weight: 600; }
+.ai-redo { margin-top: .5rem; }
+.ok-text { color: #2e7d32; }
 /* Drills and session plans shared by coaches */
 .lib-grid { display: grid; gap: 14px; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); margin-bottom: 14px; }
 .lib-grid .card { margin: 0; display: flex; flex-direction: column; gap: 8px; }
@@ -507,3 +520,42 @@ div.pick-row { grid-template-columns: 6.5rem 1fr; }
 .pl-row .check { display: flex; gap: .5rem; align-items: flex-start; font-weight: 600; }
 .pl-row .check span { overflow-wrap: anywhere; }
 .pl-row select { flex: 1 1 10rem; }
+
+/* Renaming a position on the "ball moves" pitch */
+.rename-pos { justify-content: center; align-items: flex-end; }
+.rename-pos label:first-child input { width: 6.5em; }
+
+/* ---- the season month by month ---- */
+.month-edit { border: 1.5px solid var(--line); border-radius: 10px; padding: 12px 14px; display: flex; flex-direction: column; gap: 10px; }
+.month-edit legend { font-weight: 800; padding: 0 6px; }
+.months { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 12px; }
+.months .card { margin: 0; }
+.month-card h3 { margin: 6px 0 4px; }
+.back-guide { margin: 0 0 10px; font-weight: 700; }
+
+/* ---- Train at home ---- */
+.home-list h3 { margin: 6px 0; }
+.home-items { list-style: none; padding: 0; margin: 10px 0; display: flex; flex-direction: column; gap: 12px; }
+.home-item { border-top: 1px solid var(--line); padding-top: 10px; }
+.home-item .link-item { display: flex; align-items: center; gap: 10px; }
+.look-for { margin: 6px 0 0; font-size: .95rem; }
+.home-row { border: 1.5px solid var(--line); border-radius: 10px; padding: 10px 12px; margin: 0; }
+.home-row .link-row { margin-bottom: 8px; }
+@media (max-width: 560px) { .home-row .link-row input[name=ht] { grid-column: 1 / -1; } }
+
+/* ---- the getting-started guide ---- */
+.guide-progress { display: flex; align-items: center; gap: 12px; }
+.guide-progress progress { flex: 1; height: 12px; accent-color: var(--green); }
+.guide-steps { display: flex; flex-direction: column; gap: 12px; margin-top: 12px; }
+.guide-steps .card { margin: 0; }
+.guide-step { border-left: 4px solid var(--line); }
+.guide-step h3 { margin: 4px 0; }
+.guide-step .row.wrap { margin-top: 8px; }
+.guide-step.g-done { border-left-color: var(--green); }
+.guide-step.g-done .g-badge { background: var(--green); }
+.guide-step.g-next { border-left-color: var(--ink); }
+.guide-step.g-next .g-badge { background: var(--ink); }
+.guide-step.g-skipped { opacity: .85; }
+.guide-step.g-skipped .g-badge, .guide-step.g-todo .g-badge { background: #8a8a8a; }
+.guide-team select { max-width: 320px; }
+.guide-notice { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px 12px; }
