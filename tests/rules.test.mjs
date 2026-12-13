@@ -102,6 +102,8 @@ await t("signed-out cannot read a plan", assertFails(getDoc(doc(X, "teams", "t1"
 await t("unregistered cannot read a plan", assertFails(getDoc(doc(N, "teams", "t1", "plan", "current"))));
 await t("coach saves own team's plan", assertSucceeds(setDoc(doc(C, "teams", "t1", "plan", "current"), plan())));
 await t("plan with a coach's name is refused", assertFails(setDoc(doc(C, "teams", "t1", "plan", "current"), { ...plan(), updatedBy: "Sam" })));
+await t("plan with ball positions and section videos saves", assertSucceeds(setDoc(doc(C, "teams", "t1", "plan", "current"), { ...plan(), formations: [{ ...plan().formations[0], moments: [{ name: "Our goal kick", cell: "0-1", notes: { gk: "Play it short" }, videos: [{ title: "", url: "https://youtu.be/x" }] }], videos: [] }], sectionVideos: { cornerFor: [{ title: "", url: "https://youtu.be/y" }] } })));
+await t("plan with set piece videos that aren't a map is refused", assertFails(setDoc(doc(C, "teams", "t1", "plan", "current"), { ...plan(), sectionVideos: ["https://youtu.be/y"] })));
 await t("plan with 5 formations is refused", assertFails(setDoc(doc(C, "teams", "t1", "plan", "current"), { ...plan(), formations: [1, 2, 3, 4, 5] })));
 await t("plan under another name is refused", assertFails(setDoc(doc(C, "teams", "t1", "plan", "other"), plan())));
 await t("coach cannot change another team's plan", assertFails(setDoc(doc(C, "teams", "t2", "plan", "current"), plan())));
