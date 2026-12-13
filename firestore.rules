@@ -202,7 +202,7 @@ service cloud.firestore {
     }
 
     function validPlan(d) {
-      return d.keys().hasOnly(['message', 'goals', 'parentTips', 'outline', 'months', 'template', 'format', 'formations', 'setPlays', 'videos', 'updatedAt'])
+      return d.keys().hasOnly(['message', 'goals', 'parentTips', 'outline', 'months', 'template', 'format', 'formations', 'setPlays', 'videos', 'sectionVideos', 'updatedAt'])
         && d.updatedAt == request.time
         && d.get('template', false) is bool
         && shortText(d.get('outline', ''), 4000)
@@ -213,6 +213,8 @@ service cloud.firestore {
         && d.get('formations', []) is list && d.get('formations', []).size() <= 4
         && d.get('setPlays', []) is list && d.get('setPlays', []).size() <= 30
         && d.get('videos', []) is list && d.get('videos', []).size() <= 10
+        // up to 3 videos for each kind of set piece, kept by kind (our corner, their free kick and so on)
+        && d.get('sectionVideos', {}) is map && d.get('sectionVideos', {}).size() <= 6
         // the season month by month: up to 12 months, each with a focus and notes
         && d.get('months', []) is list && d.get('months', []).size() <= 12;
     }
