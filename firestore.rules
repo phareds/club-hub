@@ -52,12 +52,14 @@ service cloud.firestore {
     match /config/ai {
       allow read: if isMember() && (isAdmin() || me().role == 'coach');
       allow create, update: if isAdmin()
-        && request.resource.data.keys().hasOnly(['enabled', 'url', 'perCoach', 'perDay', 'updatedAt'])
+        && request.resource.data.keys().hasOnly(['enabled', 'url', 'coachDay', 'clubDay', 'clubMonth', 'updatedAt'])
         && request.resource.data.enabled is bool
         && request.resource.data.url is string && request.resource.data.url.size() <= 200
         && (request.resource.data.url == '' || request.resource.data.url.matches('https://[A-Za-z0-9-]+[.][A-Za-z0-9-]+[.]workers[.]dev/?'))
-        && request.resource.data.perCoach is int && request.resource.data.perCoach >= 1 && request.resource.data.perCoach <= 50
-        && request.resource.data.perDay is int && request.resource.data.perDay >= 1 && request.resource.data.perDay <= 400
+        // Limits: 0 means "No limit set".
+        && request.resource.data.coachDay is int && request.resource.data.coachDay >= 0 && request.resource.data.coachDay <= 500
+        && request.resource.data.clubDay is int && request.resource.data.clubDay >= 0 && request.resource.data.clubDay <= 5000
+        && request.resource.data.clubMonth is int && request.resource.data.clubMonth >= 0 && request.resource.data.clubMonth <= 100000
         && request.resource.data.updatedAt == request.time;
       allow delete: if isAdmin();
     }
@@ -166,6 +168,29 @@ service cloud.firestore {
         allow delete: if canEditTeam(teamId);
       }
 
+      // Which child plays each position: one document called "current", kept apart from the plan
+      // so it is never copied into templates or other teams. Only this team's coaches and parents,
+      // and the admin, can read it. Names here are never sent to the AI helper.
+      match /lineup/{docId} {
+        allow read: if isAdmin() || (isMember() && teamId in myTeams());
+        allow create, update: if docId == 'current' && canEditTeam(teamId)
+          && existsAfter(/databases/$(database)/documents/teams/$(teamId))
+          && request.resource.data.keys().hasOnly(['players', 'updatedAt'])
+          && request.resource.data.players is list
+          && request.resource.data.players.size() <= 4
+          && request.resource.data.updatedAt == request.time;
+        allow delete: if canEditTeam(teamId);
+      }
+
+      // Train at home playlists. Only this team's coaches and parents, and the admin, can read them.
+      match /home/{listId} {
+        allow read: if isAdmin() || (isMember() && teamId in myTeams());
+        allow create, update: if canEditTeam(teamId)
+          && existsAfter(/databases/$(database)/documents/teams/$(teamId))
+          && validHome(request.resource.data);
+        allow delete: if canEditTeam(teamId);
+      }
+
       // Weekly posts.
       match /weeks/{weekId} {
         allow read: if isMember();
@@ -177,7 +202,7 @@ service cloud.firestore {
     }
 
     function validPlan(d) {
-      return d.keys().hasOnly(['message', 'goals', 'parentTips', 'outline', 'template', 'format', 'formations', 'setPlays', 'videos', 'updatedAt'])
+      return d.keys().hasOnly(['message', 'goals', 'parentTips', 'outline', 'months', 'template', 'format', 'formations', 'setPlays', 'videos', 'updatedAt'])
         && d.updatedAt == request.time
         && d.get('template', false) is bool
         && shortText(d.get('outline', ''), 4000)
@@ -187,7 +212,20 @@ service cloud.firestore {
         && shortText(d.get('format', ''), 10)
         && d.get('formations', []) is list && d.get('formations', []).size() <= 4
         && d.get('setPlays', []) is list && d.get('setPlays', []).size() <= 30
-        && d.get('videos', []) is list && d.get('videos', []).size() <= 10;
+        && d.get('videos', []) is list && d.get('videos', []).size() <= 10
+        // the season month by month: up to 12 months, each with a focus and notes
+        && d.get('months', []) is list && d.get('months', []).size() <= 12;
+    }
+    // A Train at home playlist: videos and web links for players to practise with at home,
+    // each with the coach's note on what to look for.
+    function validHome(d) {
+      return d.keys().hasOnly(['title', 'skill', 'intro', 'items', 'order', 'updatedAt'])
+        && d.updatedAt == request.time
+        && d.title is string && d.title.size() > 0 && d.title.size() <= 80
+        && (d.get('skill', '') == '' || d.get('skill', '') in skills())
+        && shortText(d.get('intro', ''), 1500)
+        && d.items is list && d.items.size() <= 30
+        && d.get('order', 0) is int && d.get('order', 0) >= 0 && d.get('order', 0) <= 999;
     }
     function validWeek(d) {
       return d.keys().hasOnly(['weekOf', 'title', 'skill', 'sessions', 'notes', 'links', 'updatedAt'])

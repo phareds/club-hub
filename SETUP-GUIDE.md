@@ -208,12 +208,23 @@ Approved coaches see **Edit** and **+ Add** buttons for their own team. The admi
 1. Open **My team** and tap **Edit season plan** (or **Write season plan**).
 2. Make the changes:
    - **General message:** type in the boxes.
+   - **Month by month:** under the season outline, each month (March to September to start) has a focus and a box for what the team will work on. **+ Add a month** and **+ Add an earlier month** add more (up to 12), and **Remove** takes one away. Months left empty aren't saved. The team's season plan shows them as **The season, month by month**, and the team page shows **This month**.
    - **Formations:** pick the match format, then up to 4 formations. For each one, tap a square on the pitch to put the ball there, then drag players to where they should stand. Tap a player to show their area (the yellow box), and drag its corners to resize it.
    - **Set pieces:** under Attacking and Defending, tap **+ Add** for corners, free kicks or goal kicks (up to 4 variations each). Drag the players, the ball and the target circle. **⇄ Flip to the other side** swaps the drawing from left to right.
    - **Videos:** paste links and short titles.
 3. Tap **Save** at the bottom.
 
 Everyone sees the change straight away (they may need to reopen the page).
+
+**Getting started guide:** new coaches see a card on their home page, **Getting started: 0 of 3 done**, and the guide is always in **Coach > Getting started guide**. It has three steps:
+
+1. **Your season, month by month** opens the season plan at the months.
+2. **Your weekly training** adds a week, or plans several at once. The club's drills and session plans are in each session of the week form.
+3. **Train at home** starts a playlist (below).
+
+Coaches can start the guide at any time, **Skip for now** on any step and come **Back to this step** later. A step shows as done once the team has it, so a coach who did it another way doesn't have to do it again. **Hide** takes the card off their home page. What a coach skipped or hid is kept in their own browser only.
+
+**Train at home:** a tab on each team's pages. A coach makes playlists of videos and links for the kids to practise with at home: a name, an optional skill, a few words on what it's for, and up to 30 links. For each link, the coach types or taps **🎤 Speak** and says what the kids should look for, and the words become text they can change. **+ Add a YouTube playlist** fills in the links from a playlist (using the Club AI helper, Part 14). Only that team's coaches and approved parents, and you, can see the playlists. The site won't save a playlist that has a child's name from the team's positions in it.
 
 **Weekly post:** on **My team**, tap **+ Add a week** (or **Edit** on a week), fill it in and tap **Save**. Each week has a box for each training session (most teams train twice a week), so each session can have its own focus and skill. Leave a session empty if you don't need it.
 
@@ -223,9 +234,13 @@ Everyone sees the change straight away (they may need to reopen the page).
 - **Plan more weeks** on a team page opens the quick start for that team. **+ Add a week** adds one week at a time: picking a skill for a session fills in a club idea, and **+ Another session** adds a third.
 - **Drills and session plans** is the coaches' shared library. Any coach can add a drill or a session plan, and every coach can see them all. Only the coach who added an item, or you, can change or remove it. When a coach writes a week, **Use a drill or session plan** fills in a session from the library. **Club ideas** shows the club's starter ideas for a level, and a coach can copy one into the library to change it.
 - **Season plan templates:** in the season plan editor, a coach can tick **Share this season plan as a template for {year}**. Other coaches then see it under **Coach > Season plan templates**, and at the top of their own season plan editor, and can use it as a starting point. Copying fills in their editor only: nothing is saved until they check it and tap **Save**, and their copy isn't shared unless they tick the box themselves.
-- **Plan the season with AI** sits in the season plan editor. The coach says how many weeks and anything they want, and the AI writes the general message, goals, tips for parents and a week-by-week outline. Week-to-week sessions are planned by the coaches themselves, with the library to help.
+- **Talk it through with AI:** the season plan editor has an AI box at the top (for the welcome, goals, parent tips and outline) and another in part 4 (for what each position does in the formation). The weekly post editor has one too (for the week's title, each session's focus and notes). The coach types, or taps **🎤 Speak** and talks, then taps **Send**. The AI's answer comes back split into the boxes it would fill. For each one the coach can **Use it**, change the words first, **Ask AI to change it**, or **Discard** it. **Use all** fills every box at once. Nothing is saved until the coach checks the page and taps **Save**.
+  - **Voice** uses the browser's own speech-to-text. In Chrome, the audio goes to Google to be turned into words; in Safari, to Apple. Browsers without it (such as Firefox) don't show the button, and the coach can use the microphone on their phone's keyboard instead.
   - With **Club AI** (Part 14): the club pays, and coaches need no key.
   - With their own Claude, ChatGPT or Gemini key, added in **AI settings**: the key stays in that coach's browser only. It's never saved in the club's database. Each request goes straight from the coach's browser to that AI company and is billed to the coach's own account.
+  - AI also suggests a skill and level for each video in a YouTube playlist (below).
+- **Renaming positions:** in the season plan editor, part 3, pick a player above the pitch to change their short label (up to 4 letters, such as SW) and their position name. The new names show on the pitch, the role list and the team's plan.
+- **Children's names on positions:** in the same place, a coach can type the first name of the child who plays a position. It then shows as, for example, **GK (Johnny)** on the pitch and in the role list. Only that team's coaches and parents, and you, can see it. The names are kept apart from the season plan, so they're never copied into a template or another team, and they're never sent to the AI: before anything goes to the AI, the site swaps every name saved on the team's positions for "the player", and the Club AI helper checks again and does the same.
 - **All levels:** everywhere a level is chosen (Quick start, AI prompts, club ideas, videos), **All levels** is a choice too. It's for a team of mixed abilities, or a video that suits everyone. On the Skills page, an All levels video shows under every level.
 - **Skills:** the videos are sorted into ball mastery, dribbling, first touch, passing, shooting, defending, goalkeeping, fitness and agility, fun games, patterns of play, formation and structure, and **Mindset** (confidence, focus, effort and handling mistakes).
 - **Add a YouTube playlist** (Skills page, coaches only): paste a playlist link and the site lists its videos, with each video's YouTube title as its name. With Club AI or their own key, **Choose skills and levels with AI** suggests a skill and level for each video. The coach can change any choice, untick videos they don't want, and nothing is added until they tap **Add**. Videos already in the library are marked and skipped. It uses the Club AI helper to read the playlist, so it needs Part 14 set up. Without a YouTube key it gets the 15 newest videos in the playlist; Part 14e adds the key that gets them all (up to 200).
@@ -319,7 +334,7 @@ I removed the hidden location and camera details from the copies, so the files d
 
 **To change the Club Development Philosophy (the "Our way" page):** edit `docs/js/philosophy.js` on GitHub (Part 12). Each area has a title, a short explanation and a list of what coaches look for. Keep the quote marks and commas as they are.
 
-**To change the Quick start content** (starter formations, set pieces, weekly themes, the "also work on" skills and AI prompts): edit `docs/js/starter.js` the same way. The request that Plan the season with AI sends is in `docs/js/app.js` (search for `season`), and the AI connections are in `docs/js/ai.js`.
+**To change the Quick start content** (starter formations, set pieces, weekly themes, the "also work on" skills and AI prompts): edit `docs/js/starter.js` the same way. The requests that AI help sends are in `docs/js/app.js` (search for `AI_PANELS`, `AI_HELP_NOTE` and `sortPlaylist`), and the AI connections are in `docs/js/ai.js`.
 
 ---
 
@@ -358,8 +373,12 @@ The key never goes in the website, because anyone signed in could read it there.
 
 1. On the site, open **Admin**, then the **Club AI** card.
 2. Paste the worker's address into **Helper address**.
-3. Choose the daily limits: 15 a day for each coach and 150 for the club are good starting points. The helper never allows more than 50 for a coach or 400 for the club.
+3. Choose the limits, or leave them empty. There are three: requests a day for each coach (up to 500), for the whole club a day (up to 5,000), and for the whole club a month (up to 100,000). An empty box means **No limit set**, and that's how they start.
 4. Tick **Switch Club AI on for coaches** and tap **Save**, then **Check the helper**.
+
+**With no limit set,** the monthly spend limit in the Claude Console (14a) is the only cap on what the club pays, so set that first. Each person can still send only 4 requests a minute, because of the helper's `BURST` limit. If `BURST` isn't connected to the worker, the helper falls back to the highest limits (500 a coach a day, 5,000 for the club a day, 100,000 a month), and **Check the helper** says so.
+
+**Updating the helper.** When the site's files change the helper, paste the new `worker/club-ai-worker.js` in the same way as 14b step 4: open the worker, tap **Edit code**, select everything, paste and tap **Deploy**. The key and bindings stay as they are. If **Check the helper** says it's an older version, do this.
 
 ### 14e (optional). Get every video from a YouTube playlist
 
@@ -408,13 +427,14 @@ The playlist feature works whether Club AI is switched on or off, and reading a 
 - The coaches' drills and session plans library: each item's text and the sign-in ID of the coach who added it, so only they (or you) can change it.
 - Whether a season plan is shared as a template for its year.
 - The skills video list, each person's own video ratings (so they can change their mind), and a running count of Good / OK / Not useful on each video.
-- Nothing about children: no names, ages, photos or contact details. Approved parents' names and emails aren't stored, so the Admin page shows parent counts per team, not a list.
+- Each team's Train at home playlists: the name, skill, words and links the coach typed or said. Only that team's coaches and approved parents, and you, can read them.
+- Children's first names, only where a coach has typed one against a position, kept in a separate record for each team (`lineup`) that only that team's coaches and parents, and you, can read. No ages, photos or contact details for children. Approved parents' names and emails aren't stored, so the Admin page shows parent counts per team, not a list.
 
-**Kept only in a coach's own browser:** a coach's own Claude, ChatGPT or Gemini API key, if they add one in AI settings. It isn't sent to the club's database, and the coach can remove it in AI settings.
+**Kept only in a coach's own browser:** which getting-started steps they skipped, and whether they hid the guide. Also a coach's own Claude, ChatGPT or Gemini API key, if they add one in AI settings. It isn't sent to the club's database, and the coach can remove it in AI settings.
 
-**Club AI settings (in the club's database):** whether Club AI is on, the helper's address and the daily limits. Only you can change them. The club's key is never stored here.
+**Club AI settings (in the club's database):** whether Club AI is on, the helper's address and the daily and monthly limits. Only you can change them. The club's key is never stored here.
 
-**In the Club AI helper on Cloudflare (if you set it up):** the club's Anthropic key, as a secret only you can replace, and a count of each coach's requests for today and yesterday, by their sign-in ID. The counts delete themselves after two days. If you add a YouTube key (Part 14e), it's kept there as a secret too. When a coach adds a playlist, the helper passes only the playlist's video IDs and titles back to that coach. It keeps nothing.
+**In the Club AI helper on Cloudflare (if you set it up):** the club's Anthropic key, as a secret only you can replace, a count of each coach's requests for today and yesterday, by their sign-in ID, and the club's count for the month. The daily counts delete themselves after two days, and the monthly count after 40. To remove children's names, the helper reads the coach's own team records with the coach's own sign-in, uses them for that one request, and keeps nothing. If you add a YouTube key (Part 14e), it's kept there as a secret too. When a coach adds a playlist, the helper passes only the playlist's video IDs and titles back to that coach. It keeps nothing.
 
 **Kept by Google's Firebase sign-in service (not in the club database):** each signed-in person's email address, the name and photo on their Google or Microsoft account, and when they last signed in. You can see this list in Firebase console > Authentication > Users. Firebase needs it to let people sign in.
 
@@ -423,10 +443,11 @@ The playlist feature works whether Club AI is switched on or off, and reading a 
 ## Known limits of this version
 
 - The website's code and photos are public on GitHub, as above. The club's content isn't.
-- Once a family is approved, they can read every team's plan, not just their own. Only approve emails you recognise, and only approve coaches you know.
+- Once a family is approved, they can read every team's plan, not just their own. Children's names on positions and Train at home playlists are the exceptions: only that team's families and coaches can see those. Only approve emails you recognise, and only approve coaches you know.
 - A waiting family's email is visible to their team's coach and to you until they're approved.
 - There's no history of content changes, so a deleted plan or post can't be brought back.
 - A coach can be on several teams, and each team can have up to 5 coaches. The site checks the limit of 5 when you approve a coach; the database rules don't count coaches.
 - Video links open on YouTube, Facebook or Instagram. YouTube videos also play inside the site.
 - With their own Claude key, the AI features load Anthropic's code library from esm.sh when a coach first asks the AI. If that service is down, the copy and paste option still works. Anyone who can use a coach's computer could use a key saved in that browser, so coaches should only save a key on their own device.
+- The AI name check, and the check on Train at home playlists, can only find names saved against a position. If a coach types or says another child's name that isn't saved on a position, it isn't recognised. The AI box reminds coaches not to use children's names.
 - A technically minded member could nudge a video's rating count by one at a time without a matching rating. That's fine for a club site.
