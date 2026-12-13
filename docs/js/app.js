@@ -10,7 +10,7 @@ import {
   pitchSVG, movePitch, highlightRole, enablePitchDrag,
   SET_PIECE_GROUPS, MAX_VARIATIONS, GROUPED_TYPES, mirrorXY, sideOf,
 } from "./pitch.js";
-import { AIM, PILLARS, AWARENESS, FOCUS_2026, HOW_WE_COACH, FOR_PARENTS, LEARN_MORE, PILLAR_OF_SKILL } from "./philosophy.js";
+import { AIM, PILLARS, AWARENESS, HOW_WE_COACH, FOR_PARENTS, LEARN_MORE, PILLAR_OF_SKILL } from "./philosophy.js";
 import { scrubDeep } from "./names.js";
 import { PROVIDERS, PROVIDER_KEYS, aiSettings, activeProvider, keyFor, modelFor, setProvider, saveKey, forgetKey, forgetAll, setModel, checkKey, checkModel, keyHint, askAI, setClubAI, clubOn, clubLimit, clubAllowance, chosenProvider, canAsk, aiName, clubUsage, HELPER_URL, clubPlaylist, playlistReady, setNameGuard, namesRemoved } from "./ai.js";
 import { AGE_GROUPS, formatForAge, START_LEVELS, buildPlan, buildWeeks, WEEK_COUNT, WEEK_CHOICES, clubOrder, sessionIdea, SECONDARY, secondaryLabel, PROMPT_FOCUS, buildPrompts, clubIdeas } from "./starter.js";
@@ -60,9 +60,9 @@ function toast(msg, bad = false) {
 }
 function fail(e) { console.error(e); toast(e?.message || "Something went wrong. Please try again.", true); }
 
-function openDialog(html) { dlg.returnValue = ""; dlg.innerHTML = html; dlg.showModal(); dlg.querySelector("input,textarea,select")?.focus(); }
-function closeDialog() { stopMic(); dlg.close(); dlg.innerHTML = ""; }
-dlg.addEventListener("close", () => stopMic());
+function openDialog(html) { dlg.returnValue = ""; dlg.classList.remove("watching"); dlg.innerHTML = html; dlg.showModal(); dlg.querySelector("input,textarea,select")?.focus(); }
+function closeDialog() { stopMic(); dlg.close(); dlg.innerHTML = ""; dlg.classList.remove("watching"); }
+dlg.addEventListener("close", () => { stopMic(); dlg.classList.remove("watching"); });
 function confirmBox(message, okLabel = "Yes, remove") {
   return new Promise((resolve) => {
     openDialog(`<form method="dialog" class="dlg-body">
@@ -150,7 +150,7 @@ function banner({ photo, eyebrow = "", title, sub = "", actions = "", tabs = "",
 
 // ---------------- loading ----------------
 async function loadSession() {
-  S.profile = null; S.users = null; S.families = null; S.videos = null; S.library = null; S.tpl = {}; S.libUI = null; S.myRatings = {}; S.teamCache = {}; S.coaches = [];
+  S.profile = null; S.freshLineups = null; S.users = null; S.families = null; S.videos = null; S.library = null; S.tpl = {}; S.libUI = null; S.myRatings = {}; S.teamCache = {}; S.coaches = [];
   if (!S.user) return;
   const [profile, teams, setup] = await Promise.all([B.getProfile(S.user.uid), B.listTeams(), B.getSetup()]);
   S.profile = profile; S.teams = teams; S.setup = setup;
@@ -406,7 +406,7 @@ function weekCard(teamId, w, { highlight = false, related = [] } = {}) {
     ? `<div class="row end"><button class="btn small ghost" data-action="editWeek" data-team="${esc(teamId)}" data-id="${esc(w.id)}">Edit</button><button class="btn small ghost danger-text" data-action="deleteWeek" data-team="${esc(teamId)}" data-id="${esc(w.id)}">Delete</button></div>` : "";
   const skills = weekSkills(w), sess = weekSessions(w);
   const rel = related.length ? `<div class="practice"><h4>Practice at home: top-rated videos</h4>
-      <div class="video-grid compact">${related.map((v) => videoCard(v, true)).join("")}</div>
+      <div class="vl-grid small">${related.map(videoCard).join("")}</div>
       ${skills.map((k) => `<a href="#skills-${esc(k)}" class="more">See all ${esc(skillLabel(k))} videos →</a>`).join(" ")}</div>` : "";
   const areas = [...new Set(skills.map((k) => PILLAR_OF_SKILL[k]).filter(Boolean))].map((k) => PILLARS.find((p) => p.key === k)).filter(Boolean);
   const why = areas.length ? `<p class="fine way-tie">Part of ${areas.map((a) => `<a href="#way-${esc(a.key)}">${esc(a.title.toLowerCase())}</a>`).join(" and ")} in our Club Development Philosophy.</p>` : "";
@@ -473,8 +473,6 @@ function viewWay() {
     <div class="way-grid">${PILLARS.map(pillar).join("")}</div>
     <article class="card accent way-pillar" id="way-awareness"><p class="eyebrow">In everything we do</p><h3>${esc(AWARENESS.title)}</h3><p>${esc(AWARENESS.what)}</p>
       <h4>What we look for</h4>${looks(AWARENESS.look)}<div class="chip-row">${skillLinks(AWARENESS.skills)}</div></article>
-    <h2 class="section">Our focus for 2026</h2>
-    <div class="way-grid">${FOCUS_2026.map(([t, d]) => `<div class="card"><h3>${esc(t)}</h3><p>${esc(d)}</p></div>`).join("")}</div>
     <h2 class="section">How we coach</h2>
     <div class="card">${looks(HOW_WE_COACH)}</div>
     <h2 class="section">For parents</h2>
@@ -504,7 +502,7 @@ function viewCoach() {
   const teams = editableTeams(), home = teams.find((t) => t.id === S.profile.teamId) || teams[0];
   return `${banner({ photo: PHOTOS.admin, eyebrow: esc(cfg.CLUB_NAME), title: "Coaches' corner", sub: "Tools to get your team set up and plan your sessions." })}
     <div class="coach-grid">
-      ${home ? tile(`#guide-${esc(home.id)}`, "Getting started guide", "New to the Club Hub? Three steps: your month-by-month plan, your weekly training and Train at home. Skip any step and come back to it any time.", "Open the guide") : ""}
+      ${home ? tile(`#guide-${esc(home.id)}`, "Getting started guide", "New to the Club Hub? Four steps: your Season Plan, your month-by-month plan, your weekly training and Train at home. Skip any step and come back to it any time.", "Open the guide") : ""}
       ${tile("#library", "Drills and session plans", "See the drills and session plans our coaches have shared, use them in your weeks, and add your own.", "Open drills and plans")}
       ${tile("#start", "Quick start", "Pick your age group and level, then how many weeks to plan and the skill for each training session. Come back to add more weeks.", "Get started")}
       ${tile("#templates", "Season plan templates", "Season plans other coaches have shared as templates for the year. Use one as a starting point for your team.", "See the templates")}
@@ -704,46 +702,149 @@ function viewTeams() {
     }).join("");
 }
 
-function videoCard(v, compact = false) {
-  const url = safeUrl(v.url);
-  const p = platformOf(url), id = youtubeId(url);
+// ---------------- skills library: a streaming-style video catalogue ----------------
+// Each video is a card. Tapping one opens it in a player, with its rating buttons underneath.
+const NEW_DAYS = 14;
+const ytThumb = (id, size = "mqdefault") => `https://i.ytimg.com/vi/${esc(id)}/${size}.jpg`;
+const isNewVideo = (v) => (v.createdAt?.seconds || 0) * 1000 > Date.now() - NEW_DAYS * 864e5;
+const byTop = (a, b) => videoScore(b) - videoScore(a) || (b.good || 0) - (a.good || 0);
+const byNew = (a, b) => (b.createdAt?.seconds || 0) - (a.createdAt?.seconds || 0);
+const videoSearchText = (v) => [v.title, skillLabel(v.skill), levelLabel(v.level), v.description].join(" ").toLowerCase();
+// Section titles in two weights, like "MOST liked".
+const twoTone = (text) => { const [a, ...rest] = String(text).split(" "); return `<b>${esc(a)}</b>${rest.length ? " " + esc(rest.join(" ")) : ""}`; };
+const playIcon = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.5v13l11-6.5z" fill="currentColor"/></svg>`;
+
+function videoCard(v) {
+  const url = safeUrl(v.url), p = platformOf(url), id = youtubeId(url);
   const my = S.myRatings[v.id];
-  const thumb = id
-    ? `<button class="thumb" data-action="play" data-yt="${esc(id)}" aria-label="Play video"><img src="https://i.ytimg.com/vi/${esc(id)}/mqdefault.jpg" alt="" loading="lazy"><span class="play">▶</span></button>`
-    : `<a class="thumb plat-${p}" href="${esc(url)}" target="_blank" rel="noopener noreferrer"><span>${PLATFORM_LABEL[p]} ↗</span></a>`;
-  const rating = `<div class="rate" role="group" aria-label="Rate this video">${RATINGS.map((r) =>
-    `<button class="rate-btn ${my === r.key ? "on" : ""} r-${r.key}" data-action="rate" data-id="${esc(v.id)}" data-value="${r.key}" title="${r.label}">${r.icon}<span class="lbl"> ${r.label}</span> <b>${v[r.key] || 0}</b></button>`).join("")}</div>`;
-  return `<article class="video ${compact ? "compact" : ""}">
-    ${thumb}
-    <div class="video-body">
-      <h4><a href="${esc(url)}" target="_blank" rel="noopener noreferrer">${esc(v.title)}</a></h4>
-      <div class="chips"><span class="chip">${esc(skillLabel(v.skill))}</span><span class="chip lvl-${esc(v.level)}">${esc(levelLabel(v.level))}</span><span class="badge plat-${p}">${PLATFORM_LABEL[p]}</span></div>
-      ${!compact && v.description ? `<p>${escLines(v.description)}</p>` : ""}
-      ${rating}
-      ${!compact && canEditVideo(v) ? `<div class="row end"><button class="btn small ghost" data-action="editVideo" data-id="${esc(v.id)}">Edit</button><button class="btn small ghost danger-text" data-action="deleteVideo" data-id="${esc(v.id)}">Delete</button></div>` : ""}
+  const art = id ? `<img src="${ytThumb(id)}" alt="" loading="lazy">` : `<span class="vc-tile plat-${p}">${PLATFORM_LABEL[p]} ↗</span>`;
+  return `<article class="vcard" data-q="${esc(videoSearchText(v))}">
+    <button class="vc-thumb" data-action="watch" data-id="${esc(v.id)}" aria-label="Watch ${esc(v.title)}">${art}
+      <span class="vc-shade"></span><span class="vc-play">${playIcon}</span>
+      <span class="vc-lvl lvl-${esc(v.level)}">${esc(levelLabel(v.level))}</span>
+      ${isNewVideo(v) ? `<span class="vc-new">New</span>` : ""}
+    </button>
+    <div class="vc-body">
+      <h3 class="vc-title"><button data-action="watch" data-id="${esc(v.id)}">${esc(v.title)}</button></h3>
+      <p class="vc-meta"><span>${esc(skillLabel(v.skill))}</span><span class="vc-score" title="${v.good || 0} rated Good">👍 ${v.good || 0}</span>${my ? `<span class="vc-mine">You: ${esc(RATINGS.find((r) => r.key === my)?.label || "")}</span>` : ""}</p>
     </div></article>`;
+}
+
+const rateButtons = (v) => `<div class="rate" role="group" aria-label="Rate this video">${RATINGS.map((r) =>
+  `<button class="rate-btn ${S.myRatings[v.id] === r.key ? "on" : ""} r-${r.key}" data-action="rate" data-id="${esc(v.id)}" data-value="${r.key}" title="${r.label}">${r.icon}<span class="lbl"> ${r.label}</span> <b>${v[r.key] || 0}</b></button>`).join("")}</div>`;
+
+// The player: the video on top, then what it's for, how to rate it, and more like it.
+function watchView(v) {
+  const url = safeUrl(v.url), p = platformOf(url), id = youtubeId(url);
+  const media = id
+    ? `<div class="embed"><iframe src="https://www.youtube-nocookie.com/embed/${encodeURIComponent(id)}?autoplay=1&rel=0" title="${esc(v.title)}" allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowfullscreen></iframe></div>`
+    : `<a class="watch-ext plat-${p}" href="${esc(url)}" target="_blank" rel="noopener noreferrer">${playIcon}<span>Watch on ${PLATFORM_LABEL[p]} ↗</span></a>`;
+  const more = S.videos.filter((x) => x.id !== v.id && x.skill === v.skill).sort(byTop).slice(0, 4);
+  return `<div class="watch">
+    <button class="watch-close" data-action="closeDialog" aria-label="Close">✕</button>
+    <div class="watch-media">${media}</div>
+    <div class="watch-body">
+      <p class="watch-tags"><span>${esc(skillLabel(v.skill))}</span><span class="vc-lvl lvl-${esc(v.level)}">${esc(levelLabel(v.level))}</span><span class="badge plat-${p}">${PLATFORM_LABEL[p]}</span></p>
+      <h2>${esc(v.title)}</h2>
+      ${v.description ? `<p class="watch-desc">${escLines(v.description)}</p>` : ""}
+      <h4 class="watch-ask">Was this useful for practice?</h4>
+      <div data-rate-for="${esc(v.id)}">${rateButtons(v)}</div>
+      <div class="row watch-actions">
+        ${url ? `<a class="btn small ghost" href="${esc(url)}" target="_blank" rel="noopener noreferrer">Open on ${PLATFORM_LABEL[p]} ↗</a>` : ""}
+        ${canEditVideo(v) ? `<button class="btn small ghost" data-action="editVideo" data-id="${esc(v.id)}">Edit</button><button class="btn small ghost danger-text" data-action="deleteVideo" data-id="${esc(v.id)}">Delete</button>` : ""}
+      </div>
+      ${more.length ? `<h4 class="watch-more-h">More ${esc(skillLabel(v.skill).toLowerCase())}</h4><div class="vl-grid small">${more.map(videoCard).join("")}</div>` : ""}
+    </div></div>`;
+}
+
+function videoRow(key, title, list, link = "") {
+  if (!list.length) return "";
+  return `<section class="vl-row">
+    <div class="vl-row-head">
+      <h2 class="vl-h">${twoTone(title)} <span class="vl-count">${list.length}</span></h2>
+      ${link ? `<a class="vl-all" href="#skills-${esc(link)}" data-action="vSkill" data-skill="${esc(link)}">See all</a>` : ""}
+      <div class="vl-arrows"><button data-action="vScroll" data-dir="-1" aria-label="Scroll back">‹</button><button data-action="vScroll" data-dir="1" aria-label="Scroll on">›</button></div>
+    </div>
+    <div class="vl-track" data-row="${esc(key)}">${list.map(videoCard).join("")}</div>
+  </section>`;
 }
 
 async function viewSkills(skillFromUrl) {
   await ensureVideos();
   if (skillFromUrl !== undefined) S.filter.skill = SKILLS.some((s) => s.key === skillFromUrl) ? skillFromUrl : "";
-  const f = S.filter;
+  const f = S.filter, q = (f.q || "").trim().toLowerCase();
   // A video for all levels shows under every level.
-  let list = S.videos.filter((v) => (!f.skill || v.skill === f.skill) && (!f.level || v.level === f.level || v.level === "all"));
-  list.sort(f.sort === "new" ? (a, b) => (b.createdAt?.seconds || 0) - (a.createdAt?.seconds || 0) : (a, b) => videoScore(b) - videoScore(a));
+  const pool = S.videos.filter((v) => !f.level || v.level === f.level || v.level === "all");
+  const list = pool.filter((v) => !f.skill || v.skill === f.skill).sort(f.sort === "new" ? byNew : byTop);
   const count = (k) => S.videos.filter((v) => v.skill === k).length;
-  return `${banner({ photo: PHOTOS.skills, eyebrow: "Practice at home", title: "Skills library", sub: `Videos to practice with your child. Rate each one so the best rise to the top. <a class="on-dark" href="#way">Why these skills matter →</a>`, actions: isCoach() ? `<button class="btn" data-action="newVideo">+ Add a video</button><button class="btn ghost-light" data-action="newPlaylist">+ Add a YouTube playlist</button>` : "" })}
-    <div class="filters">
-      <div class="chip-row">
-        <a href="#skills-all" class="chip-btn ${!f.skill ? "on" : ""}">All (${S.videos.length})</a>
-        ${SKILLS.map((s) => `<a href="#skills-${s.key}" class="chip-btn ${f.skill === s.key ? "on" : ""}">${esc(s.label)} (${count(s.key)})</a>`).join("")}
+  const skillName = f.skill ? skillLabel(f.skill) : "";
+  const feat = [...list].sort(byTop).find((v) => youtubeId(safeUrl(v.url))) || [...list].sort(byTop)[0];
+  const fid = feat ? youtubeId(safeUrl(feat.url)) : "";
+  const adds = isCoach() ? `<div class="vl-adds"><button class="btn" data-action="newVideo">+ Add a video</button><button class="btn ghost-light" data-action="newPlaylist">+ Add a YouTube playlist</button></div>` : "";
+
+  const hero = `<section class="vl-hero bleed">
+    <div class="vl-hero-bg" style="background-image:url('${fid ? ytThumb(fid, "hqdefault") : PHOTOS.skills}')"></div>
+    <div class="vl-hero-in">
+      <div class="vl-hero-text">
+        <p class="eyebrow">Practice at home</p>
+        <h1>${skillName ? esc(skillName) : "Skills library"}</h1>
+        <p class="sub">Videos to practice with your child. Rate each one so the best rise to the top. <a class="on-dark" href="#way">Why these skills matter →</a></p>
+        ${adds}
       </div>
-      <div class="row">
-        <label class="inline">Level <select data-change="filterLevel"><option value="">Any level</option>${LEVELS.map((l) => `<option value="${l.key}" ${f.level === l.key ? "selected" : ""}>${l.label}</option>`).join("")}</select></label>
-        <label class="inline">Sort <select data-change="filterSort"><option value="top" ${f.sort === "top" ? "selected" : ""}>Most liked</option><option value="new" ${f.sort === "new" ? "selected" : ""}>Newest</option></select></label>
-      </div>
-    </div>
-    ${list.length ? `<div class="video-grid">${list.map((v) => videoCard(v)).join("")}</div>` : `<div class="card"><p class="muted">No videos here yet.${isCoach() ? " Tap “Add a video” to add the first one." : ""}</p></div>`}`;
+      ${feat ? `<div class="vl-spot">
+        <button class="vl-spot-media" data-action="watch" data-id="${esc(feat.id)}" aria-label="Watch ${esc(feat.title)}">
+          ${fid ? `<img src="${ytThumb(fid, "hqdefault")}" alt="">` : `<span class="vc-tile plat-${platformOf(safeUrl(feat.url))}">${PLATFORM_LABEL[platformOf(safeUrl(feat.url))]}</span>`}
+          <span class="vc-shade"></span><span class="vc-play big">${playIcon}</span></button>
+        <div class="vl-spot-text">
+          <p class="vl-spot-label">${skillName ? `Top in ${esc(skillName.toLowerCase())}` : "Most liked"}</p>
+          <h2>${esc(feat.title)}</h2>
+          <p class="vc-meta"><span>${esc(skillLabel(feat.skill))}</span><span class="vc-lvl lvl-${esc(feat.level)}">${esc(levelLabel(feat.level))}</span><span class="vc-score">👍 ${feat.good || 0}</span></p>
+          <button class="btn" data-action="watch" data-id="${esc(feat.id)}">${playIcon} Watch now</button>
+        </div></div>` : ""}
+    </div></section>`;
+
+  const tabs = `<nav class="vl-tabs" aria-label="Skills">
+      <a href="#skills-all" data-action="vSkill" data-skill="" class="${!f.skill ? "on" : ""}" ${!f.skill ? 'aria-current="page"' : ""}>All <span>${S.videos.length}</span></a>
+      ${SKILLS.map((s) => `<a href="#skills-${s.key}" data-action="vSkill" data-skill="${s.key}" class="${f.skill === s.key ? "on" : ""}" ${f.skill === s.key ? 'aria-current="page"' : ""}>${esc(s.label)} <span>${count(s.key)}</span></a>`).join("")}
+    </nav>`;
+  const tools = `<div class="vl-tools">
+      <label class="vl-search"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7" fill="none" stroke="currentColor" stroke-width="2"/><path d="m20 20-4-4" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+        <input type="search" data-vsearch placeholder="Search videos" aria-label="Search videos" value="${esc(f.q || "")}" autocomplete="off"></label>
+      <div class="vl-seg" role="group" aria-label="Level">${[{ key: "", label: "Any level" }, ...LEVELS.filter((l) => l.key !== "all")].map((l) =>
+        `<button data-action="vLevel" data-level="${l.key}" class="${(f.level || "") === l.key ? "on" : ""}" aria-pressed="${(f.level || "") === l.key}">${esc(l.label)}</button>`).join("")}</div>
+      <label class="vl-sort">Sort <select data-change="filterSort"><option value="top" ${f.sort !== "new" ? "selected" : ""}>Most liked</option><option value="new" ${f.sort === "new" ? "selected" : ""}>Newest</option></select></label>
+    </div>`;
+
+  const match = (v) => !q || videoSearchText(v).includes(q);
+  const shown = list.filter(match);
+  const none = `<div class="vl-empty" ${shown.length ? "hidden" : ""}><p>${list.length ? "No videos match your search." : `No videos here yet.${isCoach() ? " Tap “Add a video” to add the first one." : ""}`}</p></div>`;
+  const grid = `<div class="vl-results" ${!f.skill && !q ? "hidden" : ""}>
+      ${!f.skill ? `<h2 class="vl-h"><b>Search</b> results</h2>` : `<h2 class="vl-h">${twoTone(f.sort === "new" ? "Newest first" : "Most liked first")} <span class="vl-count">${list.length}</span></h2>`}
+      <div class="vl-grid">${list.map((v) => videoCard(v).replace("<article ", `<article ${match(v) ? "" : "hidden "}`)).join("")}</div>${none}</div>`;
+  const rows = f.skill ? "" : `<div class="vl-browse" ${q ? "hidden" : ""}>
+      ${pool.length ? "" : `<div class="vl-empty"><p>No videos here yet.${isCoach() ? " Tap “Add a video” to add the first one." : ""}</p></div>`}
+      ${videoRow("top", "Most liked", [...pool].sort(byTop).slice(0, 12))}
+      ${videoRow("new", "Newest", [...pool].sort(byNew).slice(0, 12))}
+      ${SKILLS.map((s) => videoRow(s.key, s.label, pool.filter((v) => v.skill === s.key).sort(f.sort === "new" ? byNew : byTop), s.key)).join("")}
+    </div>`;
+  return `${hero}<section class="vlib bleed"><div class="vlib-in"><div class="vl-bar">${tabs}${tools}</div>${rows}${grid}</div></section>`;
+}
+
+// Typing in the search box hides the cards that don't match, without redrawing the page.
+function videoSearch(input) {
+  S.filter.q = input.value;
+  const q = input.value.trim().toLowerCase(), root = input.closest(".vlib"); if (!root) return;
+  const browse = root.querySelector(".vl-browse"), res = root.querySelector(".vl-results");
+  if (browse) { browse.hidden = !!q; res.hidden = !q; }
+  let n = 0;
+  res.querySelectorAll(".vl-grid > .vcard").forEach((c) => { const ok = !q || c.dataset.q.includes(q); c.hidden = !ok; if (ok) n++; });
+  const e = res.querySelector(".vl-empty"); if (e) e.hidden = n > 0;
+}
+// Redraw the library but keep each row where it was scrolled to.
+async function renderKeepRows() {
+  const at = Object.fromEntries([...document.querySelectorAll(".vl-track")].map((t) => [t.dataset.row, t.scrollLeft]));
+  await render();
+  document.querySelectorAll(".vl-track").forEach((t) => { if (at[t.dataset.row]) t.scrollLeft = at[t.dataset.row]; });
 }
 
 // ---------------- drills and session plans: shared by the club's coaches ----------------
@@ -799,11 +900,13 @@ async function viewLibrary() {
     </details>` : ""}`;
 }
 function libForm(x, { copy = false } = {}) {
+  delete (S.aiP ||= {}).lib;
   const kind = x.kind === "plan" ? "plan" : "drill", editing = !!x.id && !copy;
   const ages = x.ages || [];
   return `<form data-form="libItem" data-id="${editing ? esc(x.id) : ""}" class="dlg-body stack">
     <h2>${editing ? `Edit ${LIB_KINDS[kind].toLowerCase()}` : copy ? "Make your own version" : `Add a ${LIB_KINDS[kind].toLowerCase()}`}</h2>
     <div class="row wrap">${Object.entries(LIB_KINDS).map(([k, l]) => `<label class="check"><input type="radio" name="kind" value="${k}" ${k === kind ? "checked" : ""}> ${l}</label>`).join("")}</div>
+    ${aiPanelHTML("lib")}
     <label>Name<input name="title" required maxlength="${LIB_MAX.title}" value="${esc(x.title || "")}" placeholder="${kind === "plan" ? "e.g. Passing and moving, 60 minutes" : "e.g. Gates passing game"}"></label>
     <div class="row wrap"><label>Main skill<select name="skill">${skillOptions(x.skill || "passing")}</select></label>
       <label>Minutes (optional)<input name="minutes" type="number" min="1" max="120" value="${esc(x.minutes || "")}" class="year"></label></div>
@@ -903,7 +1006,32 @@ const AI_PANELS = {
     team: () => document.querySelector('form[data-form="week"]')?.dataset.team, fields: () => weekFields(), format: () => "",
     about: () => `This is one week of training. ${weekSkillsLine()}`,
   },
+  lib: {
+    title: "Describe it to AI",
+    intro: "Say or type the drill or session you have in mind: what it practises, how many players, the space and how it works. The AI writes it up in the boxes below.",
+    placeholder: "e.g. A 1v1 dribbling game for 8 players in a 20 metre square, with cone gates to dribble through. Make it harder by adding a defender…",
+    team: () => S.profile?.teamId || "", fields: () => libFields(), format: () => "", allTeams: true,
+    about: () => libAbout(),
+  },
 };
+const LIB_FORM = 'form[data-form="libItem"]';
+function libFields() {
+  return [
+    { key: "title", label: "Name", max: LIB_MAX.title, sel: `${LIB_FORM} [name="title"]` },
+    { key: "setup", label: "Set-up: area size, how many players, and the equipment", max: LIB_MAX.setup, sel: `${LIB_FORM} [name="setup"]` },
+    { key: "steps", label: "How it works", max: LIB_MAX.steps, sel: `${LIB_FORM} [name="steps"]` },
+    { key: "points", label: "Coaching points: what to look for and questions to ask", max: LIB_MAX.points, sel: `${LIB_FORM} [name="points"]` },
+  ];
+}
+function libAbout() {
+  const f = document.querySelector(LIB_FORM);
+  const plan = f?.querySelector("input[name=kind]:checked")?.value === "plan";
+  const skill = skillLabel(f?.querySelector("[name=skill]")?.value || "");
+  const ages = [...(f?.querySelectorAll("input[name=age]:checked") || [])].map((x) => x.value);
+  const mins = f?.querySelector("[name=minutes]")?.value;
+  return `This is a ${plan ? "session plan: a whole training session" : "drill"} for the club's shared library, which every coach at the club can use.${skill ? ` Main skill: ${skill}.` : ""} Age groups: ${ages.length ? ages.join(", ") : "any age"}.${mins ? ` It lasts about ${mins} minutes.` : ""}
+${plan ? "In How it works, write the session as parts, one per line, each with its minutes, e.g. Play (15 min): …, Practice (20 min): …, Play (20 min): …." : "In How it works, write the steps in order, then one way to make it easier and one way to make it harder."} Keep everyone moving and having fun, with lots of touches of the ball and little standing in lines.`;
+}
 function weekSkillsLine() {
   const rows = [...document.querySelectorAll('form[data-form="week"] .session-edit')].map((fs, i) => {
     const k = fs.querySelector("[name=ss]")?.value;
@@ -981,6 +1109,7 @@ async function askPanel(id, { revise = false } = {}) {
   const P = AI_PANELS[id], st = aiState(id);
   const teamId = P.team();
   if (teamId && canSeeLineup(teamId)) await ensureTeam(teamId); // so every child's name on the team is known, and left out
+  if (P.allTeams) await freshLineups();
   const fields = P.fields().slice(0, 24), c = teamContext(teamId, P.format());
   const wish = (revise ? st.revise : st.ask).trim().slice(0, AI_ASK_MAX);
   const earlier = revise && st.props ? st.props.filter((p) => !p.gone).map((p) => `[${p.key}] """${p.text.slice(0, 600)}"""`).join("\n") : "";
@@ -1001,11 +1130,18 @@ Work out which boxes the coach is talking about and write the new text for each 
     props.length ? "" : "The AI didn't suggest anything for these boxes. Try saying a bit more about what you want."].filter(Boolean).join(" ");
   if (revise) st.revise = "";
 }
+// A drill isn't for one team, so read the latest names on every team this coach is on, to leave them all out.
+async function freshLineups() {
+  const ids = [...new Set([...teamsOfUser(S.profile), S.profile?.teamId].filter((t) => t && canSeeLineup(t)))];
+  const got = await Promise.all(ids.map((t) => B.getLineup(t).catch(() => null)));
+  S.freshLineups = Object.fromEntries(ids.map((t, i) => [t, got[i]]).filter(([, l]) => l));
+}
 async function redoProp(id, i) {
   const P = AI_PANELS[id], st = aiState(id), p = st.props?.[i];
   if (!p) return;
   const teamId = P.team();
   if (teamId && canSeeLineup(teamId)) await ensureTeam(teamId);
+  if (P.allTeams) await freshLineups();
   const c = teamContext(teamId, P.format());
   const text = await askAI({ system: AI_HELP_NOTE, teamId, schema: strSchema({ text: `The new text for the box. Up to ${p.max} characters.` }),
     user: `${c.line}
@@ -1437,6 +1573,7 @@ function knownKidNames() {
   const add = (lineup) => (Array.isArray(lineup) ? lineup : []).forEach((m) => { if (m && typeof m === "object") Object.values(m).forEach((v) => out.push(String(v || ""))); });
   if (E) add(E.lineup);
   for (const t of Object.values(S.teamCache || {})) add(t?.lineup);
+  for (const l of Object.values(S.freshLineups || {})) add(l);
   return out.filter((v) => v.trim());
 }
 setNameGuard(knownKidNames);
@@ -2045,6 +2182,8 @@ const homeRowsOf = (f) => [...f.querySelectorAll(".home-row")].map((r) => ({
 // is kept in this browser only.
 const GUIDE_KEY = "lusc-guide";
 const GUIDE_STEPS = [
+  { key: "season", title: "Your Season Plan", what: "Start with the big picture: your goals for the season, a welcome note for parents, and how your team lines up. The rest of the plan builds on this.",
+    done: (d) => { const p = d.plan ? normPlan(d.plan) : null; return !!p && !!(p.message.trim() || p.goals.trim() || p.outline.trim() || p.format); } },
   { key: "months", title: "Your season, month by month", what: "Write down what you'll focus on each month of the season. Type it, or talk it through with AI and check what it writes.",
     done: (d) => !!d.plan && filledMonths(normPlan(d.plan)).length > 0 },
   { key: "weeks", title: "Your weekly training", what: "Plan each week's training sessions. While you plan a session, you can pick from the club's drills and session plans.",
@@ -2076,7 +2215,7 @@ async function guideNotice(teamId) {
 }
 async function viewGuide(teamId) {
   const teams = editableTeams();
-  const head = (eyebrow) => banner({ photo: PHOTOS.plan, eyebrow, title: "Getting started guide", sub: "Three steps to set up your team. Start any time, skip a step and come back to it whenever you like." });
+  const head = (eyebrow) => banner({ photo: PHOTOS.plan, eyebrow, title: "Getting started guide", sub: "Four steps to set up your team. Start any time, skip a step and come back to it whenever you like." });
   if (!teams.length) return `${head(esc(cfg.CLUB_NAME))}<div class="card"><p class="muted">The guide is for coaches. Once the club administrator puts you on a team, you can follow it here.</p></div>`;
   const t = teams.find((x) => x.id === teamId) || teams.find((x) => x.id === S.profile.teamId) || teams[0];
   const [d] = await Promise.all([ensureTeam(t.id), ensureLibrary().catch(() => null)]);
@@ -2089,11 +2228,13 @@ async function viewGuide(teamId) {
     const status = done ? ["done", "Done"] : skipped ? ["skipped", "Skipped for now"] : next ? ["next", "Up next"] : ["todo", "To do"];
     const libN = (S.library || []).length;
     const go = {
+      season: `<button class="btn" data-action="guideGo" data-team="${id}" data-step="season">${done ? "Change your Season Plan" : "Set up your Season Plan"}</button>`,
       months: `<button class="btn" data-action="guideGo" data-team="${id}" data-step="months">${done ? "Change your months" : "Plan your months"}</button>`,
       weeks: `<button class="btn" data-action="newWeek" data-team="${id}">+ Add a week</button><a class="btn ghost" href="#start-${id}">Plan several weeks at once</a><a class="btn ghost" href="#library">Drills and session plans${libN ? ` (${libN})` : ""}</a>`,
       home: `<button class="btn" data-action="newHome" data-team="${id}">+ New playlist</button>${done ? `<a class="btn ghost" href="#athome-${id}">See Train at home</a>` : ""}`,
     }[s.key];
-    const sofar = s.key === "months" && done ? `${filledMonths(normPlan(d.plan)).length} month${filledMonths(normPlan(d.plan)).length === 1 ? "" : "s"} planned.`
+    const sofar = s.key === "season" && done ? "Season Plan started."
+      : s.key === "months" && done ? `${filledMonths(normPlan(d.plan)).length} month${filledMonths(normPlan(d.plan)).length === 1 ? "" : "s"} planned.`
       : s.key === "weeks" && done ? `${d.weeks.length} week${d.weeks.length === 1 ? "" : "s"} posted.`
       : s.key === "home" && done ? `${d.home.length} playlist${d.home.length === 1 ? "" : "s"}.` : "";
     const skip = done ? "" : skipped ? `<button class="btn small ghost" data-action="guideUnskip" data-team="${id}" data-step="${s.key}">Back to this step</button>`
@@ -2124,6 +2265,21 @@ const actions = {
   signOut: async () => { await B.signOut(); location.hash = "#home"; },
   closeDialog: () => closeDialog(),
   previewReset: () => { B.previewReset(); },
+  watch: (el) => {
+    const v = S.videos?.find((x) => x.id === el.dataset.id); if (!v) return;
+    openDialog(watchView(v)); dlg.classList.add("watching"); dlg.scrollTop = 0;
+  },
+  vSkill: (el) => {
+    const k = SKILLS.some((s) => s.key === el.dataset.skill) ? el.dataset.skill : "";
+    history.replaceState(null, "", k ? `#skills-${k}` : "#skills-all");
+    S.filter.q = "";
+    render().then(() => { const bar = document.querySelector(".vl-bar"); if (bar && bar.getBoundingClientRect().top < 0) bar.scrollIntoView({ block: "start" }); });
+  },
+  vLevel: (el) => { S.filter.level = LEVELS.some((l) => l.key === el.dataset.level) ? el.dataset.level : ""; renderKeepRows(); },
+  vScroll: (el) => {
+    const t = el.closest(".vl-row")?.querySelector(".vl-track"); if (!t) return;
+    t.scrollBy({ left: (+el.dataset.dir || 1) * Math.max(200, t.clientWidth * 0.85), behavior: "smooth" });
+  },
   play: (el) => {
     const id = el.dataset.yt;
     const wrap = document.createElement("div"); wrap.className = el.classList.contains("mini-thumb") ? "embed mini" : "embed";
@@ -2135,8 +2291,9 @@ const actions = {
     const v = S.videos.find((x) => x.id === id); if (!v) return;
     const old = S.myRatings[id] || null, next = old === value ? null : value;
     const apply = (from, to) => { if (from) v[from] = Math.max(0, (v[from] || 0) - 1); if (to) v[to] = (v[to] || 0) + 1; if (to) S.myRatings[id] = to; else delete S.myRatings[id]; };
-    apply(old, next); render();
-    try { await B.rateVideo(id, next, old); } catch (e) { apply(next, old); render(); fail(e); }
+    const redraw = () => { if (dlg.open) dlg.querySelectorAll("[data-rate-for]").forEach((box) => { if (box.dataset.rateFor === id) box.innerHTML = rateButtons(v); }); return renderKeepRows(); };
+    apply(old, next); redraw();
+    try { await B.rateVideo(id, next, old); } catch (e) { apply(next, old); redraw(); fail(e); }
   },
   newWeek: async (el) => { await ensureLibrary().catch(() => null); openDialog(weekForm(el.dataset.team)); },
   editWeek: async (el) => { await ensureLibrary().catch(() => null); openDialog(weekForm(el.dataset.team, S.teamCache[el.dataset.team].weeks.find((w) => w.id === el.dataset.id))); },
@@ -2850,6 +3007,7 @@ document.addEventListener("submit", async (e) => {
 // Typing in the season plan editor goes straight into the draft.
 document.addEventListener("input", (e) => {
   const el = e.target;
+  if (el.dataset?.vsearch !== undefined) return videoSearch(el);
   if (el.dataset?.bind && E) setPath(E.plan, el.dataset.bind, el.value);
   if (E && (el.dataset?.posLabel || el.dataset?.posName)) showPositionName(el);
   if (E && el.dataset?.kid) showKid(el);
