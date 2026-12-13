@@ -1,0 +1,68 @@
+import { parseHTML } from "linkedom";
+import fs from "fs";
+const root = process.argv[2];
+const html = fs.readFileSync(root + "/index.html", "utf8");
+const { window, document } = parseHTML(html);
+const errs = [];
+let hash = "#home";
+const store = {};
+const loc = { get hash() { return hash; }, set hash(v) { hash = v.startsWith("#") ? v : "#" + v; window.dispatchEvent(new window.Event("hashchange")); }, search: "?preview", href: "http://x/?preview" };
+Object.assign(globalThis, { window, document, location: loc, HTMLElement: window.HTMLElement, Event: window.Event,
+  localStorage: { getItem(k) { return store[k] ?? null; }, setItem(k, v) { store[k] = v; }, removeItem(k) { delete store[k]; } }, sessionStorage: { getItem() { return null; }, setItem() {}, removeItem() {} },
+  scrollTo() {}, matchMedia: () => ({ matches: false, addEventListener() {} }), requestAnimationFrame: (f) => setTimeout(f, 0) });
+window.location = loc; window.scrollTo = () => {};
+document.getElementById = function (id) { return document.querySelector("#" + String(id).replace(/([^a-zA-Z0-9_-])/g, "\\$1")); };
+window.HTMLElement.prototype.scrollIntoView = function () {};
+const IP = Object.getPrototypeOf(document.createElement("input"));
+Object.defineProperty(IP, "checked", { configurable: true, get() { return this.hasAttribute("checked"); }, set(v) { v ? this.setAttribute("checked", "") : this.removeAttribute("checked"); } });
+const SP = Object.getPrototypeOf(document.createElement("select"));
+Object.defineProperty(SP, "value", { configurable: true, get() { const o = this.querySelector("option[selected]") || this.querySelector("option"); return o ? (o.getAttribute("value") ?? o.textContent) : ""; } });
+const pick = (sel, val) => sel.querySelectorAll("option").forEach((o) => ((o.getAttribute("value") ?? o.textContent) === val ? o.setAttribute("selected", "") : o.removeAttribute("selected")));
+process.on("unhandledRejection", (e) => errs.push("rej " + (e.stack || e)));
+console.error = (...a) => errs.push("console " + a.map(String).join(" "));
+await import(root + "/js/app.js");
+const B = await import(root + "/js/backend-preview.js");
+const FP = Object.getPrototypeOf(document.createElement("form"));
+Object.defineProperty(FP, "elements", { configurable: true, get() { const f = this; return new Proxy({}, { get: (_, k) => f.querySelector(`[name="${String(k)}"]`) }); } });
+const dlg = document.getElementById("dlg");
+dlg.showModal = function () { setTimeout(() => { if (this.querySelector('form[method="dialog"]')) { this.returnValue = "yes"; this.dispatchEvent(new window.Event("close")); } }, 10); };
+dlg.close = function () { this.dispatchEvent(new window.Event("close")); };
+const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+await wait(400);
+const main = () => document.getElementById("main");
+const txt = () => main().textContent.replace(/\s+/g, " ");
+const chk = (h) => { if (/Something went wrong/.test(txt())) errs.push(h + " page error: " + txt().slice(0, 300)); };
+const fire = (el) => el.dispatchEvent(new window.Event("change", { bubbles: true }));
+B.previewSwitch("u-coach"); await wait(900);
+const inp = (el, v) => { el.value = v; el.dispatchEvent(new window.Event("input", { bubbles: true })); };
+loc.hash = "#planedit-t2"; await wait(900); chk("planedit");
+const shape = () => document.getElementById("shape-ed");
+console.log("hint before pick:", (shape().textContent.match(/Pick a player to rename their position\./) || ["?"])[0]);
+const chip = shape().querySelector(".role-chip[data-key]"); const key = chip.dataset.key, oldAbbr = chip.textContent.trim();
+chip.click(); await wait(200);
+const lab = shape().querySelector("[data-pos-label]"), nm = shape().querySelector("[data-pos-name]");
+console.log("rename fields for", key, oldAbbr, "| placeholders", lab.getAttribute("placeholder"), "/", nm.getAttribute("placeholder"));
+inp(lab, "SW<b>"); // maxlength isn't enforced here, so cleanPlan must trim on save
+inp(nm, "Sweeper <img src=x onerror=alert(1)>");
+const sec4 = document.querySelector(`[data-role-focus="${key}"] input[data-pos-name]`);
+console.log("chip now:", shape().querySelector(`.role-chip[data-key="${key}"] b`).textContent, "| section 4 name synced:", sec4.value === nm.value, "| section 4 badge:", document.querySelector(`[data-abbr-of="${key}"]`).textContent, "| pitch dot:", document.querySelector(`[data-pitch="edit-shape"] g.pl[data-key="${key}"] text`)?.textContent);
+console.log("no injected img:", !document.querySelector("img[src=x]"));
+// change via section 4, then pick another player and come back: values kept
+inp(sec4, "Sweeper"); await wait(50);
+console.log("section 3 name synced back:", shape().querySelector("[data-pos-name]").value);
+const other = [...shape().querySelectorAll(".role-chip[data-key]")].find((c) => c.dataset.key !== key); other.click(); await wait(100);
+shape().querySelector(`.role-chip[data-key="${key}"]`).click(); await wait(100);
+console.log("kept after re-pick:", shape().querySelector("[data-pos-label]").value, "/", shape().querySelector("[data-pos-name]").value, "| chip", shape().querySelector(`.role-chip[data-key="${key}"] b`).textContent);
+// clearing the label goes back to the usual one
+inp(shape().querySelector("[data-pos-label]"), "SW"); 
+const form = main().querySelector("form[data-form=planEdit]");
+form.dispatchEvent(new window.Event("submit", { bubbles: true, cancelable: true })); await wait(1200);
+const saved = await B.getPlan("t2"); const fr = saved.formations[0].roles[key];
+console.log("saved role:", JSON.stringify({ abbr: fr?.abbr, name: fr?.name }), "| hash", loc.hash);
+console.log("view shows label:", main().textContent.includes("SW") && main().textContent.includes("Sweeper"));
+loc.hash = "#planedit-t2"; await wait(900);
+shape().querySelector(`.role-chip[data-key="${key}"]`).click(); await wait(100);
+inp(shape().querySelector("[data-pos-label]"), "");
+console.log("cleared label shows usual:", shape().querySelector(`.role-chip[data-key="${key}"] b`).textContent === oldAbbr);
+console.log("ERRORS", JSON.stringify(errs));
+process.exit(0);

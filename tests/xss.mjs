@@ -36,12 +36,15 @@ await B.saveAiConfig({ enabled: true, url: "https://x.example", perCoach: 10, pe
 const plan = await B.getPlan("t1");
 const f0 = plan.formations[0];
 f0.name = X("fname"); f0.notes = X("fnotes");
-for (const k of Object.keys(f0.roles)) { f0.roles[k].text = X("role" + k); f0.roles[k].name = X("rname" + k); }
+for (const k of Object.keys(f0.roles)) { f0.roles[k].text = X("role" + k); f0.roles[k].name = X("rname" + k); f0.roles[k].abbr = X("rab" + k); }
 if (f0.rowNotes) f0.rowNotes = f0.rowNotes.map((_, i) => X("row" + i));
 plan.message = X("msg"); plan.goals = X("goals"); plan.parentTips = X("tips"); plan.outline = X("outline"); plan.template = true;
 plan.videos = [{ title: X("pvid"), url: JS }, { title: X("pvid2"), url: "https://www.youtube.com/watch?v=" + encodeURIComponent('"><b id=PWNyt>') }];
 plan.setPlays = (plan.setPlays || []).map((s) => ({ ...s, name: X("sp"), notes: X("spn") }));
+plan.months = [{ month: "2026-03", focus: X("mfocus"), notes: X("mnotes") }, { month: `${new Date().getFullYear()}-${String(new Date().getMonth() + 1).padStart(2, "0")}`, focus: X("mnow"), notes: X("mnownotes") }, { month: '"><b id=PWNmonth>', focus: "x", notes: "y" }];
 await B.savePlan("t1", plan); await B.savePlan("t2", plan);
+for (const t of ["t1", "t2"]) await B.saveHome(t, null, { title: X("htitle"), skill: '"><b id=PWNhskill>', intro: X("hintro"), order: 0,
+  items: [{ title: X("hitem"), url: JS, note: X("hjs") }, { title: X("hitem2"), url: "https://example.com/" + '"><b id=PWNhlink>', note: X("hnote") }, { title: X("hyt"), url: "https://www.youtube.com/watch?v=" + encodeURIComponent('"><b id=PWNhyt>'), note: X("hytnote") }] });
 for (const t of ["t1", "t2"]) {
   const ws = await B.listWeeks(t);
   for (const w of ws) {
@@ -82,8 +85,8 @@ const scan = (where) => {
     if (el.tagName === "SCRIPT" && /alert/.test(el.textContent)) finds.push(`${where}: script element`);
   }
 };
-const routes = ["#home", "#team-t1", "#team-t2", "#plan-t1", "#plan-t2", "#planedit-t1", "#teams", "#skills", "#skills-passing", "#way", "#coach", "#start", "#start-t2", "#library", "#templates", "#planedit-t2", "#ai-settings", "#prompts", "#admin", "#families", "#me",
-  '#team-"><img src=x onerror=alert(9) id=PWNhash>', '#plan-<b id=PWNhash2>', '#planedit-<b id=PWNhash3>', '#skills-<b id=PWNhash4>', '#start-<b id=PWNhash5>', '#templates-<b id=PWNhash6>', '#way-<b id=PWNhash7>'];
+const routes = ["#home", "#team-t1", "#team-t2", "#plan-t1", "#plan-t2", "#planedit-t1", "#teams", "#skills", "#skills-passing", "#way", "#coach", "#start", "#start-t2", "#library", "#templates", "#planedit-t2", "#ai-settings", "#prompts", "#admin", "#families", "#me", "#athome-t1", "#athome-t2", "#guide", "#guide-t1", "#guide-t2",
+  '#team-"><img src=x onerror=alert(9) id=PWNhash>', '#plan-<b id=PWNhash2>', '#planedit-<b id=PWNhash3>', '#skills-<b id=PWNhash4>', '#start-<b id=PWNhash5>', '#templates-<b id=PWNhash6>', '#way-<b id=PWNhash7>', '#athome-<b id=PWNhash8>', '#guide-<b id=PWNhash9>'];
 const roles = ["", "u-new", "u-wait", "u-pending", "u-parent", "u-p3", "u-coach", "u-coach2", "u-admin"];
 let pages = 0;
 for (const r of roles) {
@@ -102,6 +105,14 @@ for (const r of roles) {
     for (const b of [...document.querySelectorAll("[data-action=libEdit],[data-action=libCopy]")].slice(0, 3)) { b.click(); await wait(300); scan(`${r} lib dialog`); }
     loc.hash = "#team-t2"; await wait(600);
     const nw = document.querySelector("[data-action=newWeek]"); if (nw) { nw.click(); await wait(500); scan(`${r} week form`); }
+    for (const t of ["t1", "t2"]) {
+      loc.hash = "#athome-" + t; await wait(600);
+      const eh = document.querySelector("[data-action=editHome]");
+      if (eh) { eh.click(); await wait(400); scan(`${r} home form ${t}`);
+        document.querySelector("[data-action=homeFromPlaylist]").click(); const hf = document.querySelector("form[data-form=home]");
+        hf.querySelector("[name=plurl]").value = "PL1234567890abcdef"; document.querySelector("[data-action=homePlaylistGo]").click(); await wait(900); scan(`${r} home playlist ${t}`);
+        hf.dispatchEvent(new window.Event("submit", { bubbles: true, cancelable: true })); await wait(900); scan(`${r} home saved ${t}`); loc.hash = "#athome-" + t; await wait(600); scan(`${r} home after ${t}`); }
+    }
     // copying a template into another team
     loc.hash = "#planedit-t3"; await wait(800); scan(`${r} template picker`);
     const use = document.querySelector("[data-action=useTemplate]"); if (use) { use.click(); await wait(900); scan(`${r} template copied`); }
