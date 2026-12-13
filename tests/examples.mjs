@@ -77,6 +77,17 @@ t = await go("#templates", 900);
 want(/Club examples/.test(t) && (t.match(/Club example/g) || []).length >= 3, "templates page: " + t.slice(0, 300));
 t = await go("#skills", 900);
 want(!/Add a video/.test(t), "add video shown");
+// The team buttons on My team switch between the example teams without saving.
+t = await go("#home", 1000);
+const chips = [...document.querySelectorAll('.team-switch [data-action="setHome"]')];
+want(chips.length === 3, "team switch buttons: " + chips.length);
+const u14 = chips.find((c) => /U14/.test(c.textContent));
+if (u14) { u14.click(); await wait(1500); }
+t = txt();
+want(/U14 Example Team/.test(t) && !/nothing here can be saved/i.test(document.body.textContent), "switch to U14 failed: " + t.slice(0, 200));
+const u8b = [...document.querySelectorAll('.team-switch [data-action="setHome"]')].find((c) => /U8/.test(c.textContent));
+if (u8b) { u8b.click(); await wait(1500); }
+want(/U8 Example Team/.test(txt()), "switch to U8 failed");
 // Switch to a parent of the U8 example team.
 const sel = document.querySelector('#examples-bar select[data-change="exampleAs"]');
 want(!!sel, "switch missing");
