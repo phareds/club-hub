@@ -153,6 +153,23 @@ export async function clubPlaylist(list) {
   return { videos, complete: data?.complete !== false };
 }
 
+// The words on a public web page, read by the club's helper (a website can't read other sites directly).
+// The helper only reads public https pages. Uses no AI requests.
+export async function clubPage(link) {
+  if (!club.url) throw new Error("Reading a link uses the club's helper, which the club administrator hasn't set up yet. You can upload a document instead.");
+  const base = helper();
+  const token = await club.getToken();
+  if (!token) throw new Error("Please sign in again, then try again.");
+  let res;
+  try { res = await fetch(`${base}/page?url=${encodeURIComponent(link)}`, { headers: { Authorization: `Bearer ${token}` } }); }
+  catch { throw new Error("Couldn't reach the club's helper. Check your internet connection and try again."); }
+  let data = null;
+  try { data = await res.json(); } catch {}
+  if (!res.ok) throw new Error(typeof data?.error === "string" ? data.error.slice(0, 300) : "Couldn't read that page just now. Please try again.");
+  const s = (v, n) => String(v || "").slice(0, n);
+  return { site: s(data?.site, 120), title: s(data?.title, 300), description: s(data?.description, 5000), text: s(data?.text, 12000), social: data?.social === true };
+}
+
 // The same plain-English messages for every AI company's errors.
 function httpError(P, status, msg = "") {
   const m = String(msg || "").slice(0, 300);

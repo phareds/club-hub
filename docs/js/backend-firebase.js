@@ -318,8 +318,8 @@ export async function listLibrary() {
     createdBy: String(x.createdBy || ""), updatedAt: x.updatedAt?.seconds || 0,
   })).filter((x) => x.title);
 }
-export async function saveLibraryItem(id, { kind, title, skill, ages, minutes, setup, steps, points, link }) {
-  const body = { kind, title, skill, ages, minutes, setup, steps, points, link: link || "", updatedAt: F.serverTimestamp() };
+export async function saveLibraryItem(id, { kind, title, skill, ages, minutes, setup, steps, points, link, board }) {
+  const body = { kind, title, skill, ages, minutes, setup, steps, points, link: link || "", board: typeof board === "string" ? board.slice(0, 20000) : "", updatedAt: F.serverTimestamp() };
   if (id) await F.updateDoc(F.doc(db, "library", id), body);
   else await F.addDoc(F.collection(db, "library"), { ...body, createdBy: me().uid, createdAt: F.serverTimestamp() });
 }
