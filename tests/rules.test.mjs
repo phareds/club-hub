@@ -94,7 +94,7 @@ await t("another team's coach cannot read that family", assertFails(getDoc(doc(C
 await t("admin lists all users", assertSucceeds(getDocs(collection(A, "users"))));
 await t("new user reads own missing profile", assertSucceeds(getDoc(doc(N, "users", "anon"))));
 await t("new user reads setup", assertSucceeds(getDoc(doc(N, "config", "setup"))));
-// season plans, weekly posts and the skills library: private to club members
+// Team Foundations, weekly posts and the skills library: private to club members
 const plan = () => ({ message: "Welcome", goals: "Pass more", parentTips: "", format: "7v7", formations: [{ name: "A", formation: "2-3-1", notes: "", roles: {}, cells: {}, rowNotes: [] }], setPlays: [{ type: "cornerFor", title: "Near post", shape: {}, ball: [2, 99], target: null, form: 0 }], videos: [], updatedAt: serverTimestamp() });
 const week = (extra = {}) => ({ weekOf: "2027-02-01", title: "Shooting", skill: "shooting", notes: "Try at home", links: [{ title: "", url: "https://youtu.be/x" }], updatedAt: serverTimestamp(), ...extra });
 const video = (extra = {}) => ({ title: "Toe taps", url: "https://youtu.be/abc", skill: "ballMastery", level: "beginner", description: "", createdAt: serverTimestamp(), ...extra });
@@ -267,7 +267,7 @@ await t("plan with 12 months is accepted", assertSucceeds(setDoc(doc(C3, "teams"
 await t("plan with 13 months is refused", assertFails(setDoc(doc(C3, "teams", "m3", "plan", "current"), { ...plan(), months: Array(13).fill({ month: "2027-03", focus: "a", notes: "" }) })));
 await t("plan months must be a list", assertFails(setDoc(doc(C3, "teams", "m3", "plan", "current"), { ...plan(), months: "March" })));
 await t("plan with an outline over 4000 characters is refused", assertFails(setDoc(doc(C3, "teams", "m3", "plan", "current"), { ...plan(), outline: "x".repeat(4001) })));
-await t("coach shares a season plan as a template", assertSucceeds(setDoc(doc(C3, "teams", "m3", "plan", "current"), { ...plan(), template: true })));
+await t("coach shares a Team Foundations as a template", assertSucceeds(setDoc(doc(C3, "teams", "m3", "plan", "current"), { ...plan(), template: true })));
 await t("template flag must be true or false", assertFails(setDoc(doc(C3, "teams", "m3", "plan", "current"), { ...plan(), template: "yes" })));
 await t("another team's coach reads the template", assertSucceeds(getDoc(doc(C2, "teams", "m3", "plan", "current"))));
 await t("another team's coach cannot change the template", assertFails(setDoc(doc(C2, "teams", "m3", "plan", "current"), { ...plan(), template: false })));
