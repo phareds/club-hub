@@ -378,7 +378,7 @@ The key never goes in the website, because anyone signed in could read it there.
 
 **With no limit set,** the monthly spend limit in the Claude Console (14a) is the only cap on what the club pays, so set that first. Each person can still send only 4 requests a minute, because of the helper's `BURST` limit. If `BURST` isn't connected to the worker, the helper falls back to the highest limits (500 a coach a day, 5,000 for the club a day, 100,000 a month), and **Check the helper** says so.
 
-**Updating the helper.** When the site's files change the helper, paste the new `worker/club-ai-worker.js` in the same way as 14b step 4: open the worker, tap **Edit code**, select everything, paste and tap **Deploy**. The key and bindings stay as they are. If **Check the helper** says it's an older version, do this.
+**Updating the helper.** When the site's files change the helper, paste the new `worker/club-ai-worker.js` in the same way as 14b step 4: open the worker, tap **Edit code**, select everything, paste and tap **Deploy**. The key and bindings stay as they are. If **Check the helper** says it's an older version, do this. If you've set up 14f, Cloudflare does this for you.
 
 ### 14e (optional). Get every video from a YouTube playlist
 
@@ -395,6 +395,19 @@ The playlist feature works whether Club AI is switched on or off, and reading a 
 **To switch it off:** untick the box on the Admin page and tap **Save**. **To change the key:** make a new key, replace the `ANTHROPIC_API_KEY` secret in Cloudflare, then delete the old key in the Anthropic console.
 
 ---
+
+### 14f (optional). Let Cloudflare update the helper by itself
+
+Once this is set up, whenever `worker/club-ai-worker.js` changes on GitHub, Cloudflare puts the new version live within a minute or two. You never paste helper code again. The file `worker/wrangler.toml` tells Cloudflare the helper's name and storage. The club's key stays a secret in Cloudflare and isn't touched.
+
+1. In Cloudflare, open **Workers & Pages**, then `lusc-club-ai`, then **Settings**.
+2. Scroll to **Builds**. Next to **Git repository**, tap **GitHub**.
+3. GitHub asks you to install the Cloudflare app. Choose your GitHub account, pick **Only select repositories**, choose `club-hub`, then tap **Install & Authorize**.
+4. Back in Cloudflare, pick the repository `club-hub` and the branch `main`.
+5. Leave **Build command** empty. Set **Deploy command** to `npx wrangler deploy`. Set **Root directory** (sometimes under **Advanced settings**) to `/worker`.
+6. Tap **Connect**. Under **Deployments** or **Builds** you'll see each update, with a green tick when it's live.
+
+If a build ever fails, the helper that was already live keeps working. Open the build to read why.
 
 ## Troubleshooting
 
