@@ -315,6 +315,7 @@ export async function listLibrary() {
     ages: Array.isArray(x.ages) ? x.ages.filter((a) => AGE_KEYS.includes(a)) : [],
     minutes: Number.isInteger(x.minutes) ? x.minutes : 0,
     setup: String(x.setup || ""), steps: String(x.steps || ""), points: String(x.points || ""), link: httpsOnly(x.link || ""),
+    board: typeof x.board === "string" ? x.board.slice(0, 20000) : "",
     createdBy: String(x.createdBy || ""), updatedAt: x.updatedAt?.seconds || 0,
   })).filter((x) => x.title);
 }

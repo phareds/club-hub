@@ -2954,8 +2954,8 @@ const forms = {
     if (v("link") && !link) throw new Error("The video link needs to start with https://");
     const ages = [...f.querySelectorAll("input[name=age]")].filter((x) => x.checked && AGE_GROUPS.includes(x.value)).map((x) => x.value);
     const steps = v("steps").slice(0, LIB_MAX.steps), setup = v("setup").slice(0, LIB_MAX.setup), points = v("points").slice(0, LIB_MAX.points);
-    if (!steps && !setup) throw new Error("Please say how it works.");
     const board = boardText(f.querySelector('[name="board"]')?.value || "");
+    if (!steps && !setup && !board) throw new Error("Please say how it works, or draw it on the pitch.");
     await B.saveLibraryItem(id, { kind, title, skill, ages, minutes: mins, setup, steps, points, link, board });
     S.library = null; closeDialog(); toast(id ? "Saved" : "Shared with the club's coaches");
   },
