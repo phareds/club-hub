@@ -1,5 +1,5 @@
 // Real backend: Firebase sign-in (Google / Microsoft) and the club's private
-// database (people, teams, season plans, weekly posts, videos and ratings).
+// database (people, teams, Team Foundations, weekly posts, videos and ratings).
 // Only signed-in club members can read it; the security rules in
 // firestore.rules enforce that on Google's servers.
 // Loaded only when js/config.js holds real Firebase settings.
@@ -148,7 +148,7 @@ export async function setTeamRetired(teamId, retired) {
   b.update(F.doc(db, "teams", teamId), { retired: !!retired });
   await b.commit();
 }
-// Copy a team into a new season: the new team, optionally its season plan and weekly posts
+// Copy a team into a new season: the new team, optionally its Team Foundations and weekly posts
 // (moved forward to the same week of the new year), then optionally move me across.
 export async function copyTeam(fromId, { name, year, plan, weeks, moveMe }) {
   const from = await F.getDoc(F.doc(db, "teams", fromId));
@@ -182,7 +182,7 @@ export async function changeTeam(teamId, { rejoin = false } = {}) {
 }
 const addDays = (ymd, n) => { const d = new Date(ymd + "T12:00:00Z"); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
 export async function deleteTeam(teamId) {
-  // Remove the team's season plan, weekly posts and pre-approved emails too, then the team.
+  // Remove the Team Foundations, weekly posts and pre-approved emails too, then the team.
   const [weeks, invites, home] = await Promise.all([
     F.getDocs(F.collection(db, "teams", teamId, "weeks")),
     F.getDocs(F.query(F.collection(db, "invites"), F.where("teamId", "==", teamId))),
@@ -197,7 +197,7 @@ export async function deleteTeam(teamId) {
   await F.deleteDoc(F.doc(db, "teams", teamId));
 }
 
-// ---------- season plan & weekly posts (private: club members only) ----------
+// ---------- Team Foundations & weekly posts (private: club members only) ----------
 const httpsOnly = (u) => { try { const x = new URL(String(u)); return x.protocol === "https:" ? x.href : ""; } catch { return ""; } };
 const cleanLinks = (list) => (Array.isArray(list) ? list : []).map((l) => ({ title: String(l?.title || ""), url: httpsOnly(l?.url) })).filter((l) => l.url);
 const noName = ({ updatedBy, updatedAt, createdAt, id, ...rest }) => rest; // coaches' names are never stored with content

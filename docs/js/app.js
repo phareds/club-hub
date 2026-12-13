@@ -290,7 +290,7 @@ function viewSignedOut() {
     <section class="hero-photo"><div class="hero-in">
       <p class="eyebrow">${esc(cfg.CLUB_NAME)} · ${esc(cfg.SITE_TITLE)}</p>
       <h1>${headline}</h1>
-      <p class="lead">The season plan, this week's training focus and practice videos to try at home, in one place for coaches, players and parents.</p>
+      <p class="lead">The Team Foundations, this week's training focus and practice videos to try at home, in one place for coaches, players and parents.</p>
       <div class="signin">
         ${g ? `<button class="sso google" data-action="signIn" data-provider="google"><span class="sso-logo">${LOGO_GOOGLE}</span><span class="sso-text">Sign in with Google</span></button>` : ""}
         ${m ? `<button class="sso microsoft" data-action="signIn" data-provider="microsoft"><span class="sso-logo">${LOGO_MICROSOFT}</span><span class="sso-text">Sign in with Microsoft</span></button>` : ""}
@@ -298,7 +298,7 @@ function viewSignedOut() {
       <p class="fine signin-note">Club members only. We keep your team, a coach's name, and a family's email until their coach approves them. No children's names, ages or contact details.</p>
     </div></section>
     <section class="features"><div class="features-in">
-      ${feature("01", "Season plan", "How we line up, what each position does as the ball moves, and our corners and free kicks.")}
+      ${feature("01", "Team Foundations", "How we line up, what each position does as the ball moves, and our corners and free kicks.")}
       ${feature("02", "Weekly focus", "What we're working on at training this week, with clips from YouTube, Instagram and Facebook.")}
       ${feature("03", "Practice at home", "Ball mastery, passing, shooting and more, from beginner to advanced, rated by parents.")}
     </div></section>
@@ -449,12 +449,12 @@ async function viewTeam(teamId) {
   const copy = canCopyTeam(teamId) ? `<button class="btn ghost" data-action="copyTeam" data-team="${esc(teamId)}">Copy to a new season</button>` : "";
   const prep = preparing(teamId) ? `<div class="notice"><strong>You're getting this team ready for next season.</strong>
     <span class="row"><span class="muted">You're still on ${esc(teamName(t.copiedFrom))}.</span><button class="btn small" data-action="moveToTeam" data-id="${esc(teamId)}" data-from="${esc(t.copiedFrom)}" data-name="${esc(teamName(teamId))}">Move to this team now</button></span></div>` : "";
-  return `${teamHead(t, "week", editor || copy ? `${editor ? `<button class="btn" data-action="newWeek" data-team="${esc(teamId)}">+ Add a week</button><a class="btn ghost" href="#start-${esc(teamId)}">Plan more weeks</a><a class="btn ghost" href="#planedit-${esc(teamId)}">${plan ? "Edit" : "Write"} season plan</a>` : ""}${copy}` : "")}${prep}
+  return `${teamHead(t, "week", editor || copy ? `${editor ? `<button class="btn" data-action="newWeek" data-team="${esc(teamId)}">+ Add a week</button><a class="btn ghost" href="#start-${esc(teamId)}">Plan more weeks</a><a class="btn ghost" href="#planedit-${esc(teamId)}">${plan ? "Edit" : "Write"} Team Foundations</a>` : ""}${copy}` : "")}${prep}
     <h2 class="section">${current && current.weekOf <= thisMonday ? "This week" : "Next up"}</h2>
     ${current ? weekCard(teamId, current, { highlight: true, related: related(current) }) : `<div class="card"><p class="muted">No weekly focus posted yet.${editor ? " Tap “Add a week” to post the first one." : ""}</p></div>`}
     ${upcoming.length ? `<h2 class="section">Coming up</h2>${upcoming.map((w) => weekCard(teamId, w)).join("")}` : ""}
     ${thisMonthHTML(teamId, plan)}
-    <h2 class="section">Season plan</h2>
+    <h2 class="section">Team Foundations</h2>
     ${planSummary(teamId, plan)}
     ${atHomeSummary(teamId)}
     <h2 class="section">How we develop players</h2>
@@ -501,7 +501,7 @@ async function starterNotice(teamId) {
   const { plan, weeks } = await ensureTeam(teamId);
   if (plan || weeks.length) return "";
   return `<div class="card accent start-notice"><h3>New here? Get started in two questions</h3>
-    <p>Tell us your team's age group and level, and we'll fill in a starter season plan, formations, set pieces and as many weeks of weekly focus as you want. You can change anything afterwards.</p>
+    <p>Tell us your team's age group and level, and we'll fill in starter Team Foundations, formations, set pieces and as many weeks of weekly focus as you want. You can change anything afterwards.</p>
     <div class="row wrap"><a class="btn" href="#start">Get started</a><a class="btn ghost" href="#guide-${esc(teamId)}">Or follow the getting-started guide</a></div></div>`;
 }
 
@@ -510,11 +510,11 @@ function viewCoach() {
   const teams = editableTeams(), home = teams.find((t) => t.id === S.profile.teamId) || teams[0];
   return `${banner({ photo: PHOTOS.admin, eyebrow: esc(cfg.CLUB_NAME), title: "Coaches' corner", sub: "Tools to get your team set up and plan your sessions." })}
     <div class="coach-grid">
-      ${home ? tile(`#guide-${esc(home.id)}`, "Getting started guide", "New to the Club Hub? Four steps: your Season Plan, your month-by-month plan, your weekly training and Train at home. Skip any step and come back to it any time.", "Open the guide") : ""}
+      ${home ? tile(`#guide-${esc(home.id)}`, "Getting started guide", "New to the Club Hub? Four steps: your Team Foundations, your month-by-month plan, your weekly training and Train at home. Skip any step and come back to it any time.", "Open the guide") : ""}
       ${tile("#library", "Drills and session plans", "See the drills and session plans our coaches have shared, use them in your weeks, and add your own.", "Open drills and plans")}
       ${tile("#start", "Quick start", "Pick your age group and level, then how many weeks to plan and the skill for each training session. Come back to add more weeks.", "Get started")}
-      ${tile("#templates", "Season plan templates", "Season plans other coaches have shared as templates for the year. Use one as a starting point for your team.", "See the templates")}
-      ${home ? tile(`#planedit-${esc(home.id)}`, "Talk your plan through with AI", "Type or speak what you want in your season plan, positions or weekly sessions. AI sorts it into the right boxes, and you check and change it before anything is saved.", "Open the season plan") : ""}
+      ${tile("#templates", "Team Foundations templates", "Team Foundations other coaches have shared as templates for the year. Use one as a starting point for your team.", "See the templates")}
+      ${home ? tile(`#planedit-${esc(home.id)}`, "Talk your plan through with AI", "Type or speak what you want in your Team Foundations, positions or weekly sessions. AI sorts it into the right boxes, and you check and change it before anything is saved.", "Open the Team Foundations") : ""}
       ${tile("#ai-settings", "AI settings", "Use Club AI, or your own Claude, ChatGPT or Gemini account, for AI help with formation roles and sorting playlist videos. Your key stays in this browser only.", "Open AI settings")}
       ${tile("#prompts", "AI prompts", "Ready-made prompts to copy into your own AI assistant, like Claude, for games, notes to parents and game-day talks.", "See the prompts")}
       ${tile("#way", "Club Development Philosophy", "The five areas every LUSC team works on, and how we coach.", "Read it")}
@@ -601,9 +601,9 @@ async function viewStart(teamFromRoute = "") {
         <p class="fine">At our club, U7 to U9 play 7v7, U10 to U12 play 9v9, and U13 and up play 11v11. ${esc(u.age)}s play <strong>${fmt}</strong>.</p></div>
       <div class="card stack"><h2>2. What level?</h2>
         <div class="level-pick">${START_LEVELS.map((l) => `<label class="level-opt ${l.key === u.level ? "on" : ""}"><input type="radio" name="level" value="${l.key}" data-change="startUI" ${l.key === u.level ? "checked" : ""}><strong>${esc(l.label)}</strong><span>${esc(l.text)}</span></label>`).join("")}</div></div>
-      <div class="card stack"><h2>3. Season plan</h2>
-        <label class="check"><input type="checkbox" name="addPlan" data-change="startUI" ${addPlan ? "checked" : ""}> <span><strong>Add a season plan</strong>: a welcome message, goals and tips for parents, ${preview.formations.map((f) => `${esc(f.formation)} (${esc(f.name.toLowerCase())})`).join(" and ")} in ${fmt} with what each position does, and ${preview.setPlays.length} set pieces.</span></label>
-        ${plan ? `<p class="notice small-notice">${esc(team.name)} already has a season plan. Ticking this replaces it with the template.</p>` : ""}</div>
+      <div class="card stack"><h2>3. Team Foundations</h2>
+        <label class="check"><input type="checkbox" name="addPlan" data-change="startUI" ${addPlan ? "checked" : ""}> <span><strong>Add Team Foundations</strong>: a welcome message, goals and tips for parents, ${preview.formations.map((f) => `${esc(f.formation)} (${esc(f.name.toLowerCase())})`).join(" and ")} in ${fmt} with what each position does, and ${preview.setPlays.length} set pieces.</span></label>
+        ${plan ? `<p class="notice small-notice">${esc(team.name)} already has Team Foundations. Ticking this replaces them with the template.</p>` : ""}</div>
       <div class="card stack"><h2>4. Weekly focus</h2>
         <label class="check"><input type="checkbox" name="addWeeks" data-change="startUI" ${addWeeks ? "checked" : ""}> <span><strong>Add weekly focus posts</strong>, with a focus for each training session and something to practice at home.</span></label>
         ${addWeeks ? `<div class="start-opts">
@@ -648,7 +648,7 @@ function viewAiSettings() {
     ${club ? "" : `<div class="card accent stack"><h3>How your key is kept</h3>
       <ul class="way-list">
         <li>Your key stays in this browser only. It's never saved to the club's database or shared with other coaches or the club.</li>
-        <li>Each request goes straight from your browser to ${esc(P.company)}, and is billed to your own ${esc(P.company)} account. A season plan usually costs a few cents. Setting a monthly spending limit in your ${esc(P.company)} account is a good idea.</li>
+        <li>Each request goes straight from your browser to ${esc(P.company)}, and is billed to your own ${esc(P.company)} account. Writing your Team Foundations usually costs a few cents. Setting a monthly spending limit in your ${esc(P.company)} account is a good idea.</li>
         <li>We send the team's age group and level and what you typed. Don't type children's names or any personal details.</li>
         <li>Save a key only on your own phone or computer, and remove it before anyone else uses this browser.</li>
       </ul>
@@ -656,7 +656,7 @@ function viewAiSettings() {
       ${any ? `<div class="row"><button type="button" class="btn small ghost danger-text" data-action="aiForgetAll">Remove all AI keys from this browser</button></div>` : ""}
     <p class="fine"><a href="#coach">Coaches' corner</a> · <a href="#prompts">AI prompts</a></p>`;
 }
-// Where AI settings goes back to: the season plan editor or the AI prompts page.
+// Where AI settings goes back to: the Team Foundations editor or the AI prompts page.
 const AI_BACK = /^#(planedit-[A-Za-z0-9_-]+|prompts)$/;
 
 function viewPrompts() {
@@ -995,7 +995,7 @@ const AI_PANELS = {
     intro: "Say or type what you want for the season: your message, goals, tips for parents, the outline, and what you want from each position. The AI sorts it into the right boxes below.",
     placeholder: "e.g. This season we want lots of passing and everyone to have a go in goal. Parents can help by practising with their kids at home. Our keeper should talk to the defenders…",
     team: () => E?.teamId, fields: () => [...seasonFields(), ...roleFields()], format: () => E?.plan.format,
-    about: () => `This is the team's season plan. The formation is the ${curForm().formation} in ${E.plan.format}.`,
+    about: () => `These are the Team Foundations. The formation is the ${curForm().formation} in ${E.plan.format}.`,
   },
   roles: {
     title: "Talk through the positions with AI",
@@ -1009,7 +1009,7 @@ const AI_PANELS = {
     intro: "Say or type how you see the season going, month by month: the focus for each month and what you'd like the team to work on. The AI fills in each month below.",
     placeholder: "e.g. March is all about the ball at our feet and having fun. April we start passing and moving. In June we work on defending as a team…",
     team: () => E?.teamId, fields: () => monthFields(), format: () => E?.plan.format,
-    about: () => `This is the team's season plan, month by month, from ${monthLabel(E.plan.months[0]?.month)} to ${monthLabel(E.plan.months.at(-1)?.month)}.`,
+    about: () => `These are the Team Foundations, month by month, from ${monthLabel(E.plan.months[0]?.month)} to ${monthLabel(E.plan.months.at(-1)?.month)}.`,
   },
   week: {
     title: "Plan the week with AI",
@@ -1397,7 +1397,7 @@ function copyTeamForm(teamId) {
     <label>Team name for the new season<input name="name" required maxlength="60" value="${esc(t.name)}" placeholder="e.g. U11 Lions"></label>
     <label>Season (year)<input name="year" type="number" required min="${esc(t.year)}" max="2100" value="${esc(t.year + 1)}" class="year"></label>
     <fieldset class="checks"><legend>What to copy</legend>
-      <label><input type="checkbox" name="plan" checked> Season plan, formations and set pieces</label>
+      <label><input type="checkbox" name="plan" checked> Team Foundations, formations and set pieces</label>
       <label><input type="checkbox" name="weeks" checked> Weekly posts, moved to the same week next year</label>
     </fieldset>
     ${coach ? `<label class="check"><input type="checkbox" name="moveMe" checked> Move me to the new team now</label>
@@ -1547,7 +1547,7 @@ function videoForm(v) {
   </form>`;
 }
 
-// ---------------- season plan ----------------
+// ---------------- Team Foundations ----------------
 // A plan has a match format, up to 4 formations and the set plays. Each formation keeps,
 // for every square of the ball grid, where each player stands (p) and the area they cover (z).
 const ABBR_MAX = 4, TEXT_MAX = 4000, ROLE_MAX = 1500, NOTE_MAX = 1000, FORM_NOTE_MAX = 1500, VIDEO_MAX = 10;
@@ -1628,7 +1628,7 @@ function teamHead(t, tab, actions = "") {
   const mine = S.profile.teamId === t.id;
   const tabs = `<nav class="tabs" aria-label="Team pages">
       <a href="#team-${esc(t.id)}" class="${tab === "week" ? "on" : ""}">Weekly focus</a>
-      <a href="#plan-${esc(t.id)}" class="${tab === "plan" ? "on" : ""}">Season plan</a>
+      <a href="#plan-${esc(t.id)}" class="${tab === "plan" ? "on" : ""}">Team Foundations</a>
       ${canSeeLineup(t.id) ? `<a href="#athome-${esc(t.id)}" class="${tab === "home" ? "on" : ""}">Train at home</a>` : ""}
     </nav>`;
   return banner({
@@ -1642,7 +1642,7 @@ function teamHead(t, tab, actions = "") {
 
 function planSummary(teamId, plan) {
   const editor = canEditTeam(teamId);
-  if (!plan) return `<div class="card plan-sum"><p class="muted">The season plan hasn't been posted yet.</p>${editor ? `<div class="row wrap"><a class="btn" href="#start">Start from a club template</a><a class="btn ghost" href="#planedit-${esc(teamId)}">Write it yourself</a></div>` : ""}</div>`;
+  if (!plan) return `<div class="card plan-sum"><p class="muted">The Team Foundations haven't been posted yet.</p>${editor ? `<div class="row wrap"><a class="btn" href="#start">Start from a club template</a><a class="btn ghost" href="#planedit-${esc(teamId)}">Write it yourself</a></div>` : ""}</div>`;
   const p = normPlan(plan);
   const plural = (n, w) => `${n} ${w}${n > 1 ? "s" : ""}`;
   const bits = [
@@ -1652,10 +1652,10 @@ function planSummary(teamId, plan) {
   ].filter(Boolean).join(" · ");
   const first = (p.message || p.goals || "").split("\n")[0];
   return `<a class="card plan-sum link-card" href="#plan-${esc(teamId)}">
-      <span class="eyebrow">Season plan</span>
+      <span class="eyebrow">Team Foundations</span>
       ${first ? `<p>${esc(first.length > 180 ? first.slice(0, 177) + "…" : first)}</p>` : ""}
       ${bits ? `<p class="fine">${bits}</p>` : ""}
-      <span class="more">Open the season plan →</span></a>`;
+      <span class="more">Open the Team Foundations →</span></a>`;
 }
 
 async function viewPlan(teamId) {
@@ -1663,8 +1663,8 @@ async function viewPlan(teamId) {
   if (!t) return `<div class="card"><h2>Team not found</h2><a href="#teams">See all teams</a></div>`;
   const { plan } = await ensureTeam(teamId);
   const editor = canEditTeam(teamId);
-  const head = teamHead(t, "plan", editor ? `<a class="btn" href="#planedit-${esc(teamId)}">${plan ? "Edit" : "Write"} season plan</a>` : "");
-  if (!plan) return head + `<div class="card"><p class="muted">The season plan hasn't been posted yet.${editor ? " Tap “Write season plan” to start it." : ""}</p></div>`;
+  const head = teamHead(t, "plan", editor ? `<a class="btn" href="#planedit-${esc(teamId)}">${plan ? "Edit" : "Write"} Team Foundations</a>` : "");
+  if (!plan) return head + `<div class="card"><p class="muted">The Team Foundations haven't been posted yet.${editor ? " Tap “Write Team Foundations” to start it." : ""}</p></div>`;
   const p = normPlan(plan);
   if (S.planUI.teamId !== teamId) { S.planUI = { teamId, fi: 0, cell: null, role: null }; S.spUI = {}; }
   const general = [
@@ -1685,7 +1685,7 @@ async function viewPlan(teamId) {
   const videos = p.videos.length ? `<h2 class="section">Videos</h2><article class="card">${linkList(p.videos)}</article>` : "";
 
   const useIt = p.template && isCoach() && editableTeams().some((x) => x.id !== teamId)
-    ? `<div class="card template-note row between wrap"><span><span class="badge lib-plan">Template</span> Shared as a season plan template for ${esc(t.year)}.</span><button class="btn small" data-action="useTemplate" data-from="${esc(teamId)}">Use as a starting point</button></div>` : "";
+    ? `<div class="card template-note row between wrap"><span><span class="badge lib-plan">Template</span> Shared as a Team Foundations template for ${esc(t.year)}.</span><button class="btn small" data-action="useTemplate" data-from="${esc(teamId)}">Use as a starting point</button></div>` : "";
   return `${head}${useIt}
     ${general ? `<article class="card plan">${general}</article>` : ""}${months}${outline}
     ${p.formations.length ? `<div id="lineup-wrap">${lineupHTML(p)}</div>` : ""}${plays}${videos}
@@ -1726,7 +1726,7 @@ function redrawSpCard(typeKey) {
   card.outerHTML = spCardHTML(p, typeKey, g ? g[1] : setPlayType(typeKey).label);
 }
 
-// The "How we line up" part of the season plan, for the formation and ball square picked.
+// The "How we line up" part of the Team Foundations, for the formation and ball square picked.
 function lineupHTML(p) {
   const ui = S.planUI;
   if (!(ui.fi < p.formations.length)) ui.fi = 0;
@@ -1789,7 +1789,7 @@ function redrawLineup() {
 // ---- editor ----
 let E = null; // the draft being edited: { teamId, plan, fi (formation), cell (ball square), role }
 const curForm = () => E.plan.formations[E.fi];
-// ---- season plan templates: a coach shares their team's season plan as a template for its year,
+// ---- Team Foundations templates: a coach shares their Team Foundations as a template for its year,
 // and any coach can copy one into their own team's plan as a starting point. The copy is theirs to change before they save.
 // Each year's list is read once and kept until a plan is saved, so the editor doesn't read every team's plan each time it redraws.
 async function listTemplates(year) {
@@ -1815,7 +1815,7 @@ function templateSummary(plan) {
 async function templateBox(teamId) {
   const t = teamById(teamId);
   const list = (await listTemplates(t.year)).filter((x) => x.team.id !== teamId);
-  if (!list.length) return `<p class="fine template-hint">No other coach has shared a season plan template for ${esc(t.year)} yet. See all years in <a href="#templates">season plan templates</a>.</p>`;
+  if (!list.length) return `<p class="fine template-hint">No other coach has shared a Team Foundations template for ${esc(t.year)} yet. See all years in <a href="#templates">Team Foundations templates</a>.</p>`;
   return `<details class="card inner template-pick"><summary>Start from a template (${list.length} for ${esc(t.year)})</summary>
     <p class="fine">Copies the whole plan into the boxes on this page: welcome, goals, parent tips, outline, months, formations, set pieces and videos. Check it and change anything before you save.</p>
     ${list.map((x) => `<div class="row between wrap template-row"><span><strong>${esc(x.team.name)}</strong><br><span class="fine">${esc(templateSummary(x.plan))}</span></span><span class="row"><a class="btn small ghost" href="#plan-${esc(x.team.id)}">View</a><button type="button" class="btn small" data-action="useTemplate" data-from="${esc(x.team.id)}" data-to="${esc(teamId)}">Use this</button></span></div>`).join("")}
@@ -1826,7 +1826,7 @@ async function viewTemplates(year) {
   const y = years.includes(year) ? year : (S.teams.filter((t) => !t.retired).map((t) => t.year).sort((a, b) => b - a)[0] ?? years[0]);
   const list = y ? await listTemplates(y) : [];
   const mine = editableTeams();
-  return `${banner({ photo: PHOTOS.plan, eyebrow: "Coaches' corner", title: "Season plan templates", sub: "Season plans our coaches have shared for other teams to start from. To share yours, tick “Share this season plan as a template” in your team's season plan." })}
+  return `${banner({ photo: PHOTOS.plan, eyebrow: "Coaches' corner", title: "Team Foundations templates", sub: "Team Foundations our coaches have shared for other teams to start from. To share yours, tick “Share your Team Foundations as a template” in your Team Foundations." })}
     ${years.length > 1 ? `<div class="chip-row year-chips">${years.map((v) => `<a class="chip-btn ${v === y ? "on" : ""}" href="#templates-${v}">${v}</a>`).join("")}</div>` : ""}
     ${list.length ? `<div class="lib-grid">${list.map((x) => `<article class="card lib-item">
       <div class="lib-head"><span class="badge lib-plan">Template · ${esc(y)}</span>${x.plan.format ? `<span class="fine">${esc(x.plan.format)}</span>` : ""}</div>
@@ -1834,9 +1834,9 @@ async function viewTemplates(year) {
       <p class="fine">${esc(templateSummary(x.plan))}</p>
       <div class="row end"><a class="btn small ghost" href="#plan-${esc(x.team.id)}">View</a>${mine.some((m) => m.id !== x.team.id) ? `<button class="btn small" data-action="useTemplate" data-from="${esc(x.team.id)}">Use for my team</button>` : ""}</div>
     </article>`).join("")}</div>`
-      : `<div class="card"><p class="muted">No season plan templates for ${esc(y || "this year")} yet. Share yours from your team's season plan.</p></div>`}`;
+      : `<div class="card"><p class="muted">No Team Foundations templates for ${esc(y || "this year")} yet. Share yours from your Team Foundations.</p></div>`}`;
 }
-// Copy a template into a team's season plan editor. Nothing is saved until the coach presses Save.
+// Copy a template into the Team Foundations editor. Nothing is saved until the coach presses Save.
 async function copyTemplateInto(fromId, toId) {
   const from = teamById(fromId), to = teamById(toId);
   if (!from || !to || fromId === toId || !canEditTeam(toId)) return;
@@ -1845,7 +1845,7 @@ async function copyTemplateInto(fromId, toId) {
   const cur = E && E.teamId === toId ? E.plan : normPlan((await ensureTeam(toId)).plan);
   const kids = E && E.teamId === toId ? E.lineup : JSON.parse(JSON.stringify(S.teamCache[toId]?.lineup || [])); // the team's own names stay; templates never carry any
   const has = [cur.message, cur.goals, cur.parentTips, cur.outline].some((x) => String(x || "").trim()) || cur.setPlays?.length || filledMonths(cur).length;
-  if (has && !(await confirmBox(`Replace what's in ${to.name}'s season plan editor with the template from ${from.name}? Nothing is saved until you press Save.`, "Use template"))) return;
+  if (has && !(await confirmBox(`Replace what's in ${to.name}'s Team Foundations editor with the template from ${from.name}? Nothing is saved until you press Save.`, "Use template"))) return;
   const copy = JSON.parse(JSON.stringify(src));
   if (!FORMATS[copy.format]) copy.format = "7v7";
   copy.template = false;
@@ -1858,14 +1858,14 @@ async function copyTemplateInto(fromId, toId) {
 const pickTeamForm = (fromId) => `<form data-form="pickTemplateTeam" data-from="${esc(fromId)}" class="dlg-body stack">
     <h2>Use this template for which team?</h2>
     <label>Your team<select name="to">${editableTeams().filter((t) => t.id !== fromId).map((t) => `<option value="${esc(t.id)}">${esc(t.name)} · ${esc(t.year)}</option>`).join("")}</select></label>
-    <p class="fine">It opens in that team's season plan editor. Nothing is saved until you press Save.</p>
+    <p class="fine">It opens in the Team Foundations editor for that team. Nothing is saved until you press Save.</p>
     <div class="row end"><button type="button" class="btn ghost" data-action="closeDialog">Cancel</button><button class="btn">Continue</button></div>
   </form>`;
 
 async function viewPlanEdit(teamId) {
   const t = teamById(teamId);
   if (!t) return `<div class="card"><h2>Team not found</h2><a href="#teams">See all teams</a></div>`;
-  if (!canEditTeam(teamId)) return `<div class="card"><h2>Only this team's coaches can edit its season plan</h2><a href="#plan-${esc(teamId)}">Back to the season plan</a></div>`;
+  if (!canEditTeam(teamId)) return `<div class="card"><h2>Only this team's coaches can edit its Team Foundations</h2><a href="#plan-${esc(teamId)}">Back to the Team Foundations</a></div>`;
   if (!E || E.teamId !== teamId) {
     const { plan } = await ensureTeam(teamId);
     const src = JSON.parse(JSON.stringify(plan || {}));
@@ -1878,7 +1878,7 @@ async function viewPlanEdit(teamId) {
   const positions = withKids(positionsOfForm(p.format, f).map((x) => ({ ...x, auto: x.name, autoAbbr: x.abbr, name: roleNameOf(f, x), abbr: roleAbbrOf(f, x) })), kidsOf(E.lineup, E.fi));
   const standard = fmt.formations.includes(f.formation);
 
-  return `${S.guideFrom === teamId ? `<p class="back-guide"><a href="#guide-${esc(teamId)}">← Back to the getting-started guide</a></p>` : ""}${banner({ photo: PHOTOS.plan, eyebrow: `${esc(t.name)} · ${esc(t.year)}`, title: "Edit season plan", sub: "Everything here is for the whole team to read all season. Please keep children's names and personal details out of it, apart from the Child's name box on each position.", small: true })}
+  return `${S.guideFrom === teamId ? `<p class="back-guide"><a href="#guide-${esc(teamId)}">← Back to the getting-started guide</a></p>` : ""}${banner({ photo: PHOTOS.plan, eyebrow: `${esc(t.name)} · ${esc(t.year)}`, title: "Edit Team Foundations", sub: "Everything here is for the whole team to read all season. Please keep children's names and personal details out of it, apart from the Child's name box on each position.", small: true })}
   <form data-form="planEdit" class="stack plan-edit" novalidate>
     ${aiPanelHTML("season")}
     <article class="card stack">
@@ -1890,7 +1890,7 @@ async function viewPlanEdit(teamId) {
       <label>Season outline, week by week<textarea rows="8" maxlength="${TEXT_MAX}" data-bind="outline" placeholder="Week 1: Ball mastery and passing. Lots of touches and fun games.&#10;Week 2: …">${esc(p.outline)}</textarea></label>
       <p class="fine">The outline gives each week's focus. You plan each training session in the team's weekly posts.</p>
       ${monthsEditHTML(p)}
-      <label class="check share-template"><input type="checkbox" data-change="planTemplate" ${p.template ? "checked" : ""}> <span><strong>Share this season plan as a template for ${esc(t.year)}</strong><br><span class="fine">Other coaches can then use it as a starting point for their own team. Your team's plan stays as it is.</span></span></label>
+      <label class="check share-template"><input type="checkbox" data-change="planTemplate" ${p.template ? "checked" : ""}> <span><strong>Share your Team Foundations as a template for ${esc(t.year)}</strong><br><span class="fine">Other coaches can then use it as a starting point for their own team. Your team's plan stays as it is.</span></span></label>
     </article>
 
     <article class="card stack">
@@ -1946,7 +1946,7 @@ async function viewPlanEdit(teamId) {
     </article>
 
     <p class="err" hidden></p>
-    <div class="save-bar"><a class="btn ghost" href="#plan-${esc(teamId)}" data-action="cancelPlan" data-team="${esc(teamId)}">Cancel</a><button class="btn">Save season plan</button></div>
+    <div class="save-bar"><a class="btn ghost" href="#plan-${esc(teamId)}" data-action="cancelPlan" data-team="${esc(teamId)}">Cancel</a><button class="btn">Save Team Foundations</button></div>
   </form>`;
 }
 
@@ -2136,7 +2136,7 @@ function monthCard(m) {
     ${m.focus ? `<h3>${esc(m.focus)}</h3>` : ""}${m.notes ? `<p>${escLines(m.notes)}</p>` : ""}
   </article>`;
 }
-// On the team page: this month's focus from the season plan, if the coach wrote one.
+// On the team page: this month's focus from the Team Foundations, if the coach wrote one.
 function thisMonthHTML(teamId, plan) {
   if (!plan) return "";
   const m = filledMonths(normPlan(plan)).find((x) => x.month === thisMonth());
@@ -2224,7 +2224,7 @@ const homeRowsOf = (f) => [...f.querySelectorAll(".home-row")].map((r) => ({
 // is kept in this browser only.
 const GUIDE_KEY = "lusc-guide";
 const GUIDE_STEPS = [
-  { key: "season", title: "Your Season Plan", what: "Start with the big picture: your goals for the season, a welcome note for parents, and how your team lines up. The rest of the plan builds on this.",
+  { key: "season", title: "Your Team Foundations", what: "Start with the big picture: your goals for the season, a welcome note for parents, and how your team lines up. The rest of the plan builds on this.",
     done: (d) => { const p = d.plan ? normPlan(d.plan) : null; return !!p && !!(p.message.trim() || p.goals.trim() || p.outline.trim() || p.format); } },
   { key: "months", title: "Your season, month by month", what: "Write down what you'll focus on each month of the season. Type it, or talk it through with AI and check what it writes.",
     done: (d) => !!d.plan && filledMonths(normPlan(d.plan)).length > 0 },
@@ -2270,12 +2270,12 @@ async function viewGuide(teamId) {
     const status = done ? ["done", "Done"] : skipped ? ["skipped", "Skipped for now"] : next ? ["next", "Up next"] : ["todo", "To do"];
     const libN = (S.library || []).length;
     const go = {
-      season: `<button class="btn" data-action="guideGo" data-team="${id}" data-step="season">${done ? "Change your Season Plan" : "Set up your Season Plan"}</button>`,
+      season: `<button class="btn" data-action="guideGo" data-team="${id}" data-step="season">${done ? "Change your Team Foundations" : "Set up your Team Foundations"}</button>`,
       months: `<button class="btn" data-action="guideGo" data-team="${id}" data-step="months">${done ? "Change your months" : "Plan your months"}</button>`,
       weeks: `<button class="btn" data-action="newWeek" data-team="${id}">+ Add a week</button><a class="btn ghost" href="#start-${id}">Plan several weeks at once</a><a class="btn ghost" href="#library">Drills and session plans${libN ? ` (${libN})` : ""}</a>`,
       home: `<button class="btn" data-action="newHome" data-team="${id}">+ New playlist</button>${done ? `<a class="btn ghost" href="#athome-${id}">See Train at home</a>` : ""}`,
     }[s.key];
-    const sofar = s.key === "season" && done ? "Season Plan started."
+    const sofar = s.key === "season" && done ? "Team Foundations started."
       : s.key === "months" && done ? `${filledMonths(normPlan(d.plan)).length} month${filledMonths(normPlan(d.plan)).length === 1 ? "" : "s"} planned.`
       : s.key === "weeks" && done ? `${d.weeks.length} week${d.weeks.length === 1 ? "" : "s"} posted.`
       : s.key === "home" && done ? `${d.home.length} playlist${d.home.length === 1 ? "" : "s"}.` : "";
@@ -2647,7 +2647,7 @@ const actions = {
     } catch (e) { fail(e); }
   },
   deleteTeam: async (el) => {
-    if (!(await confirmBox(`Delete ${el.dataset.name}? Its season plan and weekly posts are deleted too. Parents on this team will be asked to choose a new team.`, "Delete team"))) return;
+    if (!(await confirmBox(`Delete ${el.dataset.name}? Its Team Foundations and weekly posts are deleted too. Parents on this team will be asked to choose a new team.`, "Delete team"))) return;
     try { await B.deleteTeam(el.dataset.id); await refreshBasics(); afterChange("Team deleted"); } catch (e) { fail(e); }
   },
   approveParent: async (el) => {
@@ -2856,7 +2856,7 @@ const forms = {
     S.tpl = {};
     delete S.teamCache[teamId]; E = null;
     const back = S.guideFrom === teamId; S.guideFrom = null;
-    location.hash = back ? `#guide-${teamId}` : `#plan-${teamId}`; toast("Season plan saved");
+    location.hash = back ? `#guide-${teamId}` : `#plan-${teamId}`; toast("Team Foundations saved");
   },
   starter: async (f) => {
     const v = (n) => f.querySelector(`[name="${n}"]`);
@@ -2865,7 +2865,7 @@ const forms = {
     const age = v("age").value, level = f.querySelector("input[name=level]:checked")?.value || "beginner";
     const addPlan = v("addPlan").checked, addWeeks = v("addWeeks").checked;
     if (!AGE_GROUPS.includes(age)) throw new Error("Please choose an age group.");
-    if (!addPlan && !addWeeks) throw new Error("Tick the season plan, the weekly focus, or both.");
+    if (!addPlan && !addWeeks) throw new Error("Tick the Team Foundations, the weekly focus, or both.");
     const { weeks } = await ensureTeam(teamId);
     if (addPlan) {
       const built = buildPlan(age, level, { positionsOf: (fm, form) => positionsFor(parseFormation(form, fm)), grid: gridSize });
@@ -2888,7 +2888,7 @@ const forms = {
     try { localStorage.setItem(STARTER_KEY, JSON.stringify({ age, level, ...(addWeeks ? { weeks: nW, perWeek } : {}) })); } catch {}
     delete S.teamCache[teamId]; S.startUI = null;
     location.hash = `#team-${teamId}`;
-    toast([addPlan ? "Season plan added" : "", addWeeks ? `${added} week${added === 1 ? "" : "s"} added` : ""].filter(Boolean).join(" and ") + ". You can edit anything.");
+    toast([addPlan ? "Team Foundations added" : "", addWeeks ? `${added} week${added === 1 ? "" : "s"} added` : ""].filter(Boolean).join(" and ") + ". You can edit anything.");
   },
   clubAI: async (f) => {
     if (!isAdmin()) throw new Error("Only the club administrator can change Club AI.");
@@ -3069,7 +3069,7 @@ document.addEventListener("submit", async (e) => {
   catch (ex) { if (err) { err.textContent = ex.message; err.hidden = false; } else fail(ex); }
   finally { if (btn) btn.disabled = false; }
 });
-// Typing in the season plan editor goes straight into the draft.
+// Typing in the Team Foundations editor goes straight into the draft.
 document.addEventListener("input", (e) => {
   const el = e.target;
   if (el.dataset?.vsearch !== undefined) return videoSearch(el);

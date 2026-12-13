@@ -1,4 +1,4 @@
-// Starter content for a new coach: a season plan, formations, set pieces and a block of
+// Starter content for a new coach: Team Foundations, formations, set pieces and a block of
 // weekly focus posts, picked by age group and level. Nothing is saved until a coach chooses
 // to add it, and every word can be edited afterwards. Australian English, "practice" throughout.
 import { setPlayType } from "./pitch.js";
@@ -153,7 +153,7 @@ const newSp = ([type, title, notes], form = 0) => {
   return { id: "st" + Date.now().toString(36) + (spId++), type: t.key, title, notes, shape: {}, ball: [...t.ball], target: t.target ? [...t.target] : null, form };
 };
 
-// ---------------- season plan ----------------
+// ---------------- Team Foundations ----------------
 export function buildPlan(age, level, { positionsOf, grid }) {
   const format = formatForAge(age);
   const young = younger(age);

@@ -1,4 +1,4 @@
-// Formations, role areas and the pitch drawing for the season plan.
+// Formations, role areas and the pitch drawing for the Team Foundations.
 // Pitch coordinates are percentages: x 0 = left touchline, 100 = right;
 // y 0 = our goal line, 100 = the opposition's goal line (we attack upwards).
 import { esc } from "./util.js";
