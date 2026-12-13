@@ -61,6 +61,15 @@ dlg.close(); await wait(100);
 [...main().querySelectorAll("[data-action=libAdd]")].find((b) => /plan/.test(b.textContent)).click(); await wait(300);
 console.log("plan dialog pitch open", dlg.querySelector(".board-wrap").hasAttribute("open"));
 dlg.close();
+// a drill with only a drawing (no written steps) can be saved
+main().querySelector("[data-action=libAdd][data-draw]").click(); await wait(300);
+{ const f3 = dlg.querySelector('form[data-form="libItem"]'); f3.querySelector("[name=title]").value = "Drawing only";
+  const BD = await import(root + "/js/board.js"); const box = f3.querySelector("[data-board-ed]");
+  BD.editorDo(box, "tool", { tool: "a" }); BD.editorDo(box, "down", { p: [30, 30] }); BD.editorDo(box, "up", {});
+  sub(f3); await wait(500);
+  console.log("drawing-only saved:", !dlg.open || !dlg.querySelector(".err:not([hidden])"), "| card has diagram:", [...main().querySelectorAll(".lib-item")].some((c) => /Drawing only/.test(c.textContent) && c.querySelector(".bview"))); }
+// the live database reader keeps the drawing
+{ const src = fs.readFileSync(root + "/js/backend-firebase.js", "utf8"); const m = /export async function listLibrary[\s\S]*?\n}/.exec(src); console.log("live list keeps board:", /board:/.test(m?.[0] || "")); }
 B.previewSwitch("u-parent"); await wait(900); loc.hash = "#library"; await wait(600);
 console.log("parent sees draw buttons:", !!main().querySelector("[data-draw]"));
 console.log("ERRORS", errs);
