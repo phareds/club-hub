@@ -11,6 +11,8 @@
 //   5. removes every child's name the club has stored for the coach's teams (a second check:
 //      the website already removes them), so no child's name ever reaches the AI,
 //   6. only then asks Claude, and sends the answer back.
+// It reads the words on a public web page (GET /page?url=...) so a coach can bring in a drill from a link,
+// with checks that keep it to public https pages. That doesn't use Club AI requests either.
 // It also lists the videos in a public or unlisted YouTube playlist (GET /playlist?list=...),
 // so coaches can add a whole playlist to the Skills library. That doesn't use Club AI requests.
 //
@@ -87,6 +89,15 @@ export default {
       if (!/^[A-Za-z0-9_-]{10,64}$/.test(list)) return no(400, "That doesn't look like a YouTube playlist link.");
       try { return reply(200, await playlist(list, env.YOUTUBE_API_KEY)); }
       catch (e) { return no(e.status || 502, e.status ? e.message : "Couldn't read that playlist from YouTube just now. Please try again."); }
+    }
+    // The words on a public web page, so a coach can bring in a drill from a link. Uses no AI requests.
+    if (request.method === "GET" && url.pathname === "/page") {
+      if (env.BURST) {
+        const { success } = await env.BURST.limit({ key: uid });
+        if (!success) return no(429, "Please wait a minute before trying again.");
+      }
+      try { return reply(200, await readPage(url.searchParams.get("url") || "")); }
+      catch (e) { return no(e.status || 502, e.status ? e.message : "Couldn't read that page just now. Please try again."); }
     }
     if (!cfg?.enabled) return no(403, "The club administrator has switched Club AI off.");
     // Limits the administrator set in the website: 0 or blank means "No limit set". "No limit" only
@@ -203,6 +214,85 @@ async function playlist(list, apiKey) {
   })).filter(okVideo);
   // The public feed only has a playlist's 15 newest videos.
   return { videos, complete: videos.length < 15, source: "feed" };
+}
+
+// ---------- reading a web page for a drill ----------
+// Only public https pages on ordinary web addresses: no IP addresses, no local or private names,
+// no other ports, no sign-in details in the address. Redirects are checked the same way.
+// The page is read for at most 8 seconds and 1.5 MB, and only its words come back.
+const PAGE_MAX_BYTES = 1500000, PAGE_MAX_TEXT = 12000, PAGE_TIMEOUT = 8000;
+const PRIVATE_NAME = /(^|\.)(localhost|local|internal|intranet|lan|home|corp|private|test|invalid|example|onion|arpa|localdomain)$/i;
+function safePageUrl(raw) {
+  let u;
+  try { u = new URL(String(raw).trim()); } catch { throw sayNo(400, "That doesn't look like a web link. It should start with https://"); }
+  if (u.protocol !== "https:") throw sayNo(400, "Only https:// links can be read.");
+  if (u.username || u.password) throw sayNo(400, "That link has sign-in details in it, so it can't be read.");
+  if (u.port && u.port !== "443") throw sayNo(400, "That link can't be read.");
+  const h = u.hostname.toLowerCase().replace(/\.$/, "");
+  if (!h.includes(".") || h.includes(":") || h.startsWith("[") || /^[0-9.]+$/.test(h) || /^0x/i.test(h) || PRIVATE_NAME.test(h)) throw sayNo(400, "That link can't be read. Use a public web page.");
+  if (String(raw).length > 2000) throw sayNo(400, "That link is too long.");
+  u.hash = "";
+  return u;
+}
+const SOCIAL = /(^|\.)(instagram\.com|facebook\.com|fb\.watch|tiktok\.com|x\.com|twitter\.com|threads\.net|linkedin\.com|snapchat\.com)$/i;
+const decodeHtml = (t) => t.replace(/&nbsp;/g, " ").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&#39;|&apos;/g, "'")
+  .replace(/&#x([0-9a-f]+);/gi, (_, n) => { try { return String.fromCodePoint(parseInt(n, 16)); } catch { return " "; } })
+  .replace(/&#(\d+);/g, (_, n) => { try { return String.fromCodePoint(+n); } catch { return " "; } }).replace(/&amp;/g, "&");
+const meta = (html, name) => {
+  const re = new RegExp(`<meta[^>]+(?:property|name)=["']${name}["'][^>]*>`, "i"), tag = (html.match(re) || [])[0] || "";
+  return decodeHtml((tag.match(/content=["']([^"']*)["']/i) || [])[1] || "").replace(/\s+/g, " ").trim();
+};
+async function readPage(raw) {
+  let u = safePageUrl(raw);
+  const stop = AbortSignal.timeout(PAGE_TIMEOUT);
+  let res;
+  for (let hop = 0; ; hop++) {
+    try { res = await fetch(u.href, { redirect: "manual", signal: stop, headers: { "User-Agent": "Mozilla/5.0 (compatible; LUSC-ClubHub/1.0; drill import)", Accept: "text/html,text/plain;q=0.9", "Accept-Language": "en-AU,en;q=0.8" } }); }
+    catch { throw sayNo(504, "That page took too long to answer, or couldn't be reached."); }
+    if (res.status >= 300 && res.status < 400 && res.headers.get("Location")) {
+      if (hop >= 3) throw sayNo(400, "That link sends you round too many other pages to read.");
+      u = safePageUrl(new URL(res.headers.get("Location"), u).href);
+      continue;
+    }
+    break;
+  }
+  const site = u.hostname.replace(/^www\./, "");
+  const social = SOCIAL.test(u.hostname);
+  if (res.status === 401 || res.status === 403 || res.status === 429) throw sayNo(422, social ? `${site} only shows this to people signed in, so it can't be read here. Try copying the words from the post into the AI box, or upload a document.` : `${site} wouldn't let the club's helper read that page.`);
+  if (res.status === 404 || res.status === 410) throw sayNo(404, "That page couldn't be found. Check the link.");
+  if (!res.ok) throw sayNo(502, "Couldn't read that page just now. Please try again.");
+  const type = (res.headers.get("Content-Type") || "").toLowerCase();
+  if (!/text\/html|application\/xhtml|text\/plain/.test(type)) throw sayNo(415, "That link isn't a web page. If it's a PDF or document, download it and use Upload a document instead.");
+  // Read no more than the limit, then stop.
+  if (!res.body) throw sayNo(502, "That page was empty.");
+  const reader = res.body.getReader(), parts = [];
+  let size = 0;
+  try {
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      size += value.length; parts.push(value);
+      if (size >= PAGE_MAX_BYTES) { await reader.cancel().catch(() => {}); break; }
+    }
+  } catch { throw sayNo(504, "That page took too long to answer."); }
+  const buf = new Uint8Array(Math.min(size, PAGE_MAX_BYTES)); let at = 0;
+  for (const p of parts) { const n = Math.min(p.length, buf.length - at); buf.set(p.subarray(0, n), at); at += n; if (at >= buf.length) break; }
+  const html = new TextDecoder("utf-8", { fatal: false }).decode(buf);
+  if (type.includes("text/plain")) return { site, title: "", description: "", text: html.replace(/\s+/g, " ").trim().slice(0, PAGE_MAX_TEXT), social };
+  const title = meta(html, "og:title") || decodeHtml((html.match(/<title[^>]*>([^<]*)<\/title>/i) || [])[1] || "").replace(/\s+/g, " ").trim();
+  let description = meta(html, "og:description") || meta(html, "description");
+  // A YouTube video's full description is in the page's data.
+  if (/(^|\.)(youtube\.com|youtu\.be)$/i.test(u.hostname)) {
+    const m = html.match(/"shortDescription":"((?:[^"\\]|\\.)*)"/);
+    if (m) { try { description = JSON.parse(`"${m[1]}"`).slice(0, 5000); } catch {} }
+  }
+  const text = decodeHtml(html
+    .replace(/<(script|style|noscript|svg|template|iframe|head|nav|footer|form)\b[\s\S]*?<\/\1>/gi, " ")
+    .replace(/<!--[\s\S]*?-->/g, " ")
+    .replace(/<(br|\/p|\/div|\/li|\/h[1-6]|\/tr|li|h[1-6])\b[^>]*>/gi, "\n")
+    .replace(/<[^>]+>/g, " "))
+    .replace(/[ \t\f\v\r]+/g, " ").replace(/\n\s*/g, "\n").replace(/\n{3,}/g, "\n\n").trim().slice(0, PAGE_MAX_TEXT);
+  return { site, title: title.slice(0, 300), description: description.slice(0, 5000), text, social };
 }
 
 // Read a Firestore document as the signed-in person, so the club's security rules apply.
