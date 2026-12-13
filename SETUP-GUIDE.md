@@ -216,11 +216,12 @@ Approved coaches see **Edit** and **+ Add** buttons for their own team. The admi
 
 Everyone sees the change straight away (they may need to reopen the page).
 
-**Getting started guide:** new coaches see a card on their home page, **Getting started: 0 of 3 done**, and the guide is always in **Coach > Getting started guide**. It has three steps:
+**Getting started guide:** new coaches see a card on their home page, **Getting started: 0 of 4 done**, and the guide is always in **Coach > Getting started guide**. It has four steps:
 
-1. **Your season, month by month** opens the season plan at the months.
-2. **Your weekly training** adds a week, or plans several at once. The club's drills and session plans are in each session of the week form.
-3. **Train at home** starts a playlist (below).
+1. **Your Season Plan** opens the season plan at the top: goals, a note for parents and the team's format.
+2. **Your season, month by month** opens the season plan at the months.
+3. **Your weekly training** adds a week, or plans several at once. The club's drills and session plans are in each session of the week form.
+4. **Train at home** starts a playlist (below).
 
 Coaches can start the guide at any time, **Skip for now** on any step and come **Back to this step** later. A step shows as done once the team has it, so a coach who did it another way doesn't have to do it again. **Hide** takes the card off their home page. What a coach skipped or hid is kept in their own browser only.
 
