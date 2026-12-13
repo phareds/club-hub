@@ -165,6 +165,20 @@ console.log("week rows now:", wf().querySelectorAll(".session-edit").length, "| 
 sub(wf()); await wait(900);
 const wk = (await B.listWeeks("t2")).find((w) => w.title === "AI text for title");
 console.log("week saved:", !!wk, wk?.sessions?.length, wk?.notes);
+// drill / session plan form panel
+loc.hash = "#library"; await wait(800);
+document.querySelector("[data-action=libAdd]")?.click() ?? main().querySelector("[data-action=libAdd]").click(); await wait(400);
+const lf = () => document.querySelector("form[data-form=libItem]");
+console.log("lib panel:", !!lf()?.querySelector('[data-ai-panel="lib"]'));
+await B.saveLineup("t2", [{ gk: "Johnny" }]);
+inp(lf().querySelector(".ai-ask"), "A 1v1 dribbling game with gates for 8 players. Johnny can demo it. Make it harder with a defender.");
+lf().querySelector("[data-action=aiSend]").click(); await wait(900);
+const lAsk = calls.filter((c) => c.url.endsWith("/ask")).at(-1);
+console.log("lib schema:", Object.keys(lAsk.body.schema.properties).join(","), "| Johnny sent?", JSON.stringify(lAsk.body).includes("Johnny"), "| drill about:", /drill for the club/.test(JSON.stringify(lAsk.body)));
+lf().querySelector("[data-action=aiUseAll]").click(); await wait(300);
+console.log("lib boxes:", ["title", "setup", "steps", "points"].map((n) => lf().querySelector(`[name=${n}]`).value).join(" | "));
+lf().querySelector("[name=skill] option[value=dribbling]").setAttribute("selected", ""); sub(lf()); await wait(900);
+console.log("lib saved:", !!(await B.listLibrary()).find((x) => x.title === "AI text for title"));
 // parent: no AI on anything
 B.previewSwitch("u-parent"); await wait(900); loc.hash = "#team-t1"; await wait(600); console.log("parent panels:", main().querySelectorAll("[data-ai-panel]").length, "| parent can open week form?", !!main().querySelector("[data-action=newWeek]"));
 // switched off

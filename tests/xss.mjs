@@ -125,6 +125,9 @@ for (const r of roles) {
     // play a video thumbnail
     for (const p of [...document.querySelectorAll("[data-action=play]")].slice(0, 2)) { p.click(); await wait(100); }
     scan(`${r} play`);
+    // open a video in the player, rate it, and search
+    const w = document.querySelector("[data-action=watch]"); if (w) { w.click(); await wait(200); scan(`${r} watch`); document.querySelector("dialog [data-action=rate]")?.click(); await wait(400); scan(`${r} watch rated`); document.querySelector("[data-action=closeDialog]")?.click(); }
+    const sb = document.querySelector("[data-vsearch]"); if (sb) { sb.value = "<img"; sb.dispatchEvent(new window.Event("input", { bubbles: true })); await wait(100); scan(`${r} search`); sb.value = ""; sb.dispatchEvent(new window.Event("input", { bubbles: true })); }
   }
 }
 // dialogs: render them by scanning dlg too (scan covers document)
