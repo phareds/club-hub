@@ -2,6 +2,8 @@
 // Keys are never sent to the club's database. Each request goes straight from the coach's
 // browser to the AI company and is billed to the coach's own account there.
 
+import { scrubDeep } from "./names.js";
+
 export const PROVIDERS = {
   claude: { name: "Claude", company: "Anthropic", label: "Claude (Anthropic)", model: "claude-opus-5-5", keyStart: "sk-ant-", keyUrl: "https://console.anthropic.com/settings/keys", keySite: "console.anthropic.com" },
   openai: { name: "ChatGPT", company: "OpenAI", label: "ChatGPT (OpenAI)", model: "gpt-6.2-sol", keyStart: "sk-", keyUrl: "https://platform.openai.com/api-keys", keySite: "platform.openai.com" },
@@ -24,13 +26,16 @@ function load() {
 function store(s) { try { localStorage.setItem(STORE, JSON.stringify(s)); } catch {} }
 
 // Club AI: one key for the whole club, kept in the club's helper and never in this website.
-let club = { on: false, url: "", perCoach: 0, getToken: async () => "" };
+let club = { on: false, url: "", coachDay: 0, getToken: async () => "" };
 export function setClubAI(c) { club = { ...club, ...c }; }
 // The helper must be a Cloudflare worker address, so a coach's sign-in is never sent anywhere else.
 export const HELPER_URL = /^https:\/\/[A-Za-z0-9-]+\.[A-Za-z0-9-]+\.workers\.dev\/?$/;
 const helper = () => { if (!HELPER_URL.test(club.url || "")) throw new Error("The Club AI helper's address doesn't look right. Please tell the club administrator."); return club.url.replace(/\/+$/, ""); };
 export const clubOn = () => !!(club.on && club.url);
-export const clubLimit = () => club.perCoach;
+// Each coach's daily limit, or 0 when the administrator hasn't set one.
+export const clubLimit = () => (Number.isInteger(club.coachDay) && club.coachDay > 0 ? club.coachDay : 0);
+// How much Club AI each coach can use, in words: "up to 15 requests a day" or "with no daily limit set".
+export const clubAllowance = () => (clubLimit() ? `up to ${clubLimit()} requests a day` : "with no daily limit set");
 
 export function aiSettings() { return load(); }
 // The AI the coach picked in AI settings (it may still need a key).
@@ -73,8 +78,24 @@ export const checkModel = (m) => (!String(m || "").trim() || /^[A-Za-z0-9][A-Za-
 export const keyHint = (k) => (k ? `…${k.slice(-4)}` : "");
 
 // Ask the coach's chosen AI with their own key. Give a schema to get JSON back, or none for plain text.
-export async function askAI({ system, user, schema = null, maxTokens = 16000, provider = activeProvider() }) {
-  if (provider === "club") return askClub({ system, user, schema });
+// Children's names never go to any AI. The site tells this file every child's name it knows (setNameGuard),
+// and askAI swaps each one for "the player" in everything it sends, whichever AI is used.
+let guard = () => [];
+let removed = 0;
+export const setNameGuard = (fn) => { guard = typeof fn === "function" ? fn : () => []; };
+// How many names the last request had removed, so the page can tell the coach.
+export const namesRemoved = () => removed;
+function scrubbed(parts) {
+  let names = [];
+  try { names = guard() || []; } catch {}
+  const r = scrubDeep(parts, names);
+  removed = r.count;
+  return r.value;
+}
+
+export async function askAI({ system, user, schema = null, maxTokens = 16000, provider = activeProvider(), teamId = "" }) {
+  ({ system, user, schema } = scrubbed({ system, user, schema }));
+  if (provider === "club") return askClub({ system, user, schema, teamId });
   const P = PROVIDERS[provider], apiKey = keyFor(provider), model = modelFor(provider);
   if (!P) throw new Error("Choose an AI in AI settings first.");
   if (!apiKey) throw new Error(`Add your ${P.company} API key in AI settings first.`);
@@ -83,7 +104,7 @@ export async function askAI({ system, user, schema = null, maxTokens = 16000, pr
 }
 
 // Club AI: the club's helper checks the coach's sign-in and daily limit, then asks Claude with the club's key.
-async function askClub({ system, user, schema }) {
+async function askClub({ system, user, schema, teamId }) {
   if (!clubOn()) throw new Error("Club AI is switched off. Add your own key in AI settings instead.");
   const base = helper();
   const token = await club.getToken();
@@ -91,7 +112,7 @@ async function askClub({ system, user, schema }) {
   let res;
   try {
     res = await fetch(`${base}/ask`, { method: "POST", headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
-      body: JSON.stringify({ user, system: String(system || "").slice(0, 2000), ...(schema ? { schema } : {}) }) });
+      body: JSON.stringify({ user, system: String(system || "").slice(0, 2000), ...(schema ? { schema } : {}), ...(/^[A-Za-z0-9_-]{1,64}$/.test(String(teamId || "")) ? { teamId } : {}) }) });
   } catch { throw new Error("Couldn't reach Club AI. Check your internet connection and try again."); }
   let data = null;
   try { data = await res.json(); } catch {}

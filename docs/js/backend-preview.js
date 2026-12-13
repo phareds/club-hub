@@ -82,6 +82,14 @@ function sampleData() {
         ],
       },
     },
+    homes: {
+      t1: {
+        h1: { title: "Ball mastery at home", skill: "ballMastery", order: 0, intro: "Ten minutes a day, two or three times a week. Use a size 4 ball and a bit of space in the backyard.", items: [
+          { title: "Toe taps and sole rolls", url: yt("toe taps sole rolls kids soccer"), note: "Watch for soft touches with the bottom of the foot, and keep your eyes up between touches." },
+          { title: "Inside-outside dribbling", url: yt("inside outside dribbling drill kids"), note: "Use both feet. Small touches, and keep the ball close." },
+        ] },
+      },
+    },
     weeks: {
       t1: {
         w1: { weekOf: wk, title: "Shooting, then passing", skill: "shooting", sessions: [
@@ -165,9 +173,9 @@ export const getSetup = async () => delay(clone(db.setup));
 // Club AI settings. The preview has no helper, so it can't really ask the AI.
 let aiConfig = null;
 export const getAiConfig = async () => delay(aiConfig ? clone(aiConfig) : null);
-export async function saveAiConfig({ enabled, url, perCoach, perDay }) {
+export async function saveAiConfig({ enabled, url, coachDay = 0, clubDay = 0, clubMonth = 0 }) {
   if (db.users[current]?.role !== "admin") throw new Error("Only the administrator can change Club AI.");
-  aiConfig = { enabled, url, perCoach, perDay };
+  aiConfig = { enabled, url, coachDay, clubDay, clubMonth };
 }
 export const idToken = async () => (current ? "preview-token" : "");
 export async function claimAdmin(name) { db.setup = { adminUid: current }; db.users[current] = { role: "admin", status: "approved", teamId: "", name }; }
@@ -223,15 +231,36 @@ export async function changeTeam(teamId, { rejoin = false } = {}) {
   Object.assign(db.users[current], rejoin ? { teamId, status: "pending", email: emailOf(current) } : { teamId });
 }
 export async function deleteTeam(id) {
-  delete db.teams[id]; delete db.plans[id]; delete db.weeks[id];
+  delete db.teams[id]; delete db.plans[id]; delete db.weeks[id]; delete db.lineups[id]; delete (db.homes ||= {})[id];
   for (const [e, i] of Object.entries(db.invites)) if (i.teamId === id) delete db.invites[e];
 }
 
 export const getPlan = async (teamId) => delay(db.plans[teamId] ? clone(db.plans[teamId]) : null);
 export async function savePlan(teamId, data) { db.plans[teamId] = clone(data); }
+export const cleanLineup = (players) => (Array.isArray(players) ? players : []).slice(0, 4).map((m) => {
+  const out = {};
+  if (m && typeof m === "object") for (const [k, v] of Object.entries(m)) {
+    const n = String(v ?? "").replace(/\s+/g, " ").trim().slice(0, 30);
+    if (n && /^[a-z0-9_-]{1,20}$/i.test(k)) out[k] = n;
+  }
+  return out;
+});
+export const getLineup = async (teamId) => delay(cleanLineup((db.lineups ||= {})[teamId]));
+export async function saveLineup(teamId, players) { (db.lineups ||= {})[teamId] = cleanLineup(players); }
 export const listWeeks = async (teamId) => delay(Object.entries(db.weeks[teamId] || {}).map(([id, w]) => ({ id, ...clone(w) })));
 export async function saveWeek(teamId, id, data) { (db.weeks[teamId] ||= {})[id || "w" + nextId++] = clone(data); }
 export async function deleteWeek(teamId, id) { delete db.weeks[teamId][id]; }
+const httpsOnly = (u) => { try { const x = new URL(String(u)); return x.protocol === "https:" ? x.href : ""; } catch { return ""; } };
+const oneLine = (t, n) => String(t ?? "").replace(/\s+/g, " ").trim().slice(0, n);
+export const cleanHome = (d) => ({
+  title: oneLine(d?.title, 80), skill: typeof d?.skill === "string" ? d.skill : "",
+  intro: String(d?.intro ?? "").trim().slice(0, 1500),
+  items: (Array.isArray(d?.items) ? d.items : []).map((x) => ({ title: oneLine(x?.title, 120), url: httpsOnly(x?.url).slice(0, 500), note: String(x?.note ?? "").trim().slice(0, 1000) })).filter((x) => x.url).slice(0, 30),
+  order: Number.isInteger(d?.order) && d.order >= 0 && d.order <= 999 ? d.order : 0,
+});
+export const listHome = async (teamId) => delay(Object.entries((db.homes ||= {})[teamId] || {}).map(([id, d]) => ({ id, ...cleanHome(clone(d)) })).filter((d) => d.title));
+export async function saveHome(teamId, id, data) { ((db.homes ||= {})[teamId] ||= {})[id || "h" + nextId++] = cleanHome(clone(data)); }
+export async function deleteHome(teamId, id) { delete ((db.homes ||= {})[teamId] || {})[id]; }
 
 // The preview has no helper to read YouTube, so "Add a YouTube playlist" shows these made-up videos instead.
 export const playlistSample = ["Toe taps and sole rolls for beginners", "5 dribbling moves to beat a defender", "How to strike the ball with your laces", "Goalkeeper diving technique for kids", "Bounce back from a mistake: a growth mindset for young players", "Passing triangles for U10s"]

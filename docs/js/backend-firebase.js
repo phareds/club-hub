@@ -53,12 +53,12 @@ export async function getSetup() {
   const s = await F.getDoc(F.doc(db, "config", "setup"));
   return s.exists() ? s.data() : null;
 }
-// Club AI: the administrator's switch, helper address and daily limits. The key itself lives only in the helper.
+// Club AI: the administrator's switch, helper address and limits (0 means "No limit set"). The key itself lives only in the helper.
 export async function getAiConfig() {
   try { const s = await F.getDoc(F.doc(db, "config", "ai")); return s.exists() ? s.data() : null; } catch { return null; }
 }
-export const saveAiConfig = ({ enabled, url, perCoach, perDay }) =>
-  F.setDoc(F.doc(db, "config", "ai"), { enabled, url, perCoach, perDay, updatedAt: F.serverTimestamp() });
+export const saveAiConfig = ({ enabled, url, coachDay = 0, clubDay = 0, clubMonth = 0 }) =>
+  F.setDoc(F.doc(db, "config", "ai"), { enabled, url, coachDay, clubDay, clubMonth, updatedAt: F.serverTimestamp() });
 // A short-lived sign-in token, so the Club AI helper can check who is asking.
 export const idToken = () => (me() ? me().getIdToken() : Promise.resolve(""));
 
@@ -183,11 +183,12 @@ export async function changeTeam(teamId, { rejoin = false } = {}) {
 const addDays = (ymd, n) => { const d = new Date(ymd + "T12:00:00Z"); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
 export async function deleteTeam(teamId) {
   // Remove the team's season plan, weekly posts and pre-approved emails too, then the team.
-  const [weeks, invites] = await Promise.all([
+  const [weeks, invites, home] = await Promise.all([
     F.getDocs(F.collection(db, "teams", teamId, "weeks")),
     F.getDocs(F.query(F.collection(db, "invites"), F.where("teamId", "==", teamId))),
+    F.getDocs(F.collection(db, "teams", teamId, "home")).catch(() => ({ docs: [] })),
   ]);
-  const refs = [...weeks.docs.map((d) => d.ref), ...invites.docs.map((d) => d.ref), F.doc(db, "teams", teamId, "plan", "current")];
+  const refs = [...weeks.docs.map((d) => d.ref), ...invites.docs.map((d) => d.ref), ...home.docs.map((d) => d.ref), F.doc(db, "teams", teamId, "plan", "current"), F.doc(db, "teams", teamId, "lineup", "current")];
   for (let i = 0; i < refs.length; i += 400) {
     const b = F.writeBatch(db);
     refs.slice(i, i + 400).forEach((r) => b.delete(r));
@@ -211,6 +212,24 @@ export async function getPlan(teamId) {
 export const savePlan = (teamId, data) =>
   F.setDoc(planRef(teamId), { ...noName(data), updatedAt: F.serverTimestamp() });
 
+// Which child plays each position. Kept apart from the plan so it is never copied into a template
+// or another team, and only this team's coaches and parents can read it. Never sent to the AI helper.
+const lineupRef = (teamId) => F.doc(db, "teams", teamId, "lineup", "current");
+export const cleanLineup = (players) => (Array.isArray(players) ? players : []).slice(0, 4).map((m) => {
+  const out = {};
+  if (m && typeof m === "object") for (const [k, v] of Object.entries(m)) {
+    const n = String(v ?? "").replace(/\s+/g, " ").trim().slice(0, 30);
+    if (n && /^[a-z0-9_-]{1,20}$/i.test(k)) out[k] = n;
+  }
+  return out;
+});
+export async function getLineup(teamId) {
+  const s = await F.getDoc(lineupRef(teamId));
+  return s.exists() ? cleanLineup(s.data().players) : [];
+}
+export const saveLineup = (teamId, players) =>
+  F.setDoc(lineupRef(teamId), { players: cleanLineup(players), updatedAt: F.serverTimestamp() });
+
 export async function listWeeks(teamId) {
   const snap = await F.getDocs(F.collection(db, "teams", teamId, "weeks"));
   return toList(snap)
@@ -223,6 +242,26 @@ export async function saveWeek(teamId, id, data) {
   else await F.addDoc(F.collection(db, "teams", teamId, "weeks"), body);
 }
 export const deleteWeek = (teamId, id) => F.deleteDoc(F.doc(db, "teams", teamId, "weeks", id));
+
+// Train at home: playlists of videos and links for players to practise with at home. Only this team's
+// coaches and parents (and the admin) can read them.
+const oneLine = (t, n) => String(t ?? "").replace(/\s+/g, " ").trim().slice(0, n);
+export const cleanHome = (d) => ({
+  title: oneLine(d?.title, 80), skill: typeof d?.skill === "string" ? d.skill : "",
+  intro: String(d?.intro ?? "").trim().slice(0, 1500),
+  items: (Array.isArray(d?.items) ? d.items : []).map((x) => ({ title: oneLine(x?.title, 120), url: httpsOnly(x?.url).slice(0, 500), note: String(x?.note ?? "").trim().slice(0, 1000) })).filter((x) => x.url).slice(0, 30),
+  order: Number.isInteger(d?.order) && d.order >= 0 && d.order <= 999 ? d.order : 0,
+});
+export async function listHome(teamId) {
+  const snap = await F.getDocs(F.collection(db, "teams", teamId, "home"));
+  return toList(snap).map(({ id, ...d }) => ({ id, ...cleanHome(d) })).filter((d) => d.title);
+}
+export async function saveHome(teamId, id, data) {
+  const body = { ...cleanHome(data), updatedAt: F.serverTimestamp() };
+  if (id) await F.setDoc(F.doc(db, "teams", teamId, "home", id), body);
+  else await F.addDoc(F.collection(db, "teams", teamId, "home"), body);
+}
+export const deleteHome = (teamId, id) => F.deleteDoc(F.doc(db, "teams", teamId, "home", id));
 
 // ---------- skills library & ratings (private: club members only) ----------
 export async function listVideos() {
