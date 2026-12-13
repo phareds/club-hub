@@ -2955,6 +2955,14 @@ const actions = {
   },
   coachTeams: (el) => openDialog(coachTeamsForm(el.dataset.uid)),
   setHome: async (el) => {
+    if (EX) { // example teams: switch which made-up team shows, without saving anything
+      B.setExampleView("coach", el.dataset.id);
+      S.planUI = { teamId: null, fi: 0, cell: null, role: null, mi: 0 };
+      await loadSession();
+      if (location.hash !== "#home") location.hash = "#home"; else render();
+      toast(`You're seeing the ${teamName(el.dataset.id)}`);
+      return;
+    }
     try { await B.updateProfile(S.user.uid, { teamId: el.dataset.id, teamIds: myTeamIds() }); await refreshBasics(); afterChange(`${teamName(el.dataset.id)} is now your home team`); } catch (e) { fail(e); }
   },
   leaveTeam: async (el) => {
