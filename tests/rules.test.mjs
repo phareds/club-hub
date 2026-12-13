@@ -280,6 +280,8 @@ await t("drill with an unknown skill is refused", assertFails(setDoc(doc(C3, "li
 await t("drill with a bad age group is refused", assertFails(setDoc(doc(C3, "library", "d4"), newItem("coach3", { ages: ["U30"] }))));
 await t("drill over 120 minutes is refused", assertFails(setDoc(doc(C3, "library", "d4"), newItem("coach3", { minutes: 121 }))));
 await t("drill with a long title is refused", assertFails(setDoc(doc(C3, "library", "d4"), newItem("coach3", { title: "x".repeat(81) }))));
+await t("drill with a diagram is saved", assertSucceeds(setDoc(doc(C3, "library", "d5"), newItem("coach3", { board: '{"v":1,"p":"grid","items":[]}' }))));
+await t("drill with an oversized diagram is refused", assertFails(setDoc(doc(C3, "library", "d6"), newItem("coach3", { board: "x".repeat(20001) }))));
 await t("drill with a non-https link is refused", assertFails(setDoc(doc(C3, "library", "d4"), newItem("coach3", { link: "javascript:alert(1)" }))));
 await t("drill with an extra field is refused", assertFails(setDoc(doc(C3, "library", "d4"), newItem("coach3", { email: "a@b.com" }))));
 await t("approved coach reads the library", assertSucceeds(getDocs(collection(C2, "library"))));

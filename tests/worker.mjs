@@ -150,3 +150,41 @@ show("bad teamId", lineupReads.join(","));
 const realF = globalThis.fetch; globalThis.fetch = async (u, o) => (/lineup/.test(String(u)) ? new Response("{}", { status: 500 }) : realF(u, o));
 const n0 = anth.length; show("lineup read fails", [...(await call("/ask", { t: await tok("coach1"), body: { user: "Johnny" } })).slice(0, 2), "anthropic called:", anth.length > n0]);
 globalThis.fetch = realF;
+
+// ---------- reading a web page for a drill ----------
+const pageHits = [];
+const realF2 = globalThis.fetch;
+globalThis.fetch = async (u, o = {}) => {
+  u = String(u);
+  if (!/coachsite|redir|instagram|bigpage|pdfsite|youtube\.com\/watch|slowsite/.test(u)) return realF2(u, o);
+  pageHits.push(u);
+  if (o.redirect !== "manual") return new Response("must not follow redirects automatically", { status: 500 });
+  if (u.includes("redir.com.au/one")) return new Response("", { status: 302, headers: { Location: "https://coachsite.com.au/drill" } });
+  if (u.includes("redir.com.au/private")) return new Response("", { status: 302, headers: { Location: "https://127.0.0.1/admin" } });
+  if (u.includes("redir.com.au/http")) return new Response("", { status: 301, headers: { Location: "http://coachsite.com.au/drill" } });
+  if (u.includes("instagram")) return new Response("", { status: 403 });
+  if (u.includes("pdfsite")) return new Response("%PDF", { status: 200, headers: { "Content-Type": "application/pdf" } });
+  if (u.includes("bigpage")) return new Response("<p>" + "word ".repeat(600000) + "</p>", { status: 200, headers: { "Content-Type": "text/html" } });
+  if (u.includes("youtube.com/watch")) return new Response(`<html><head><meta property="og:title" content="Rondo 4v1 &amp; more"></head><script>var x={"shortDescription":"Set up a 10 by 10 square.\\nFour attackers keep the ball from one defender."}</script></html>`, { status: 200, headers: { "Content-Type": "text/html; charset=utf-8" } });
+  return new Response(`<html><head><title>Gates game</title><meta name="description" content="A dribbling game"><script>alert("x")</script><style>p{}</style></head><body><nav>Menu Home</nav><h1>Gates game</h1><p>Set up 6 cone gates in a 20m square.</p><p>Players dribble through as many gates as they can in 60 seconds.</p><footer>Copyright</footer></body></html>`, { status: 200, headers: { "Content-Type": "text/html" } });
+};
+const pg = async (link, who = "coach1") => { const r = await W.fetch(new Request("https://helper.example/page?url=" + encodeURIComponent(link), { method: "GET", headers: { Authorization: "Bearer " + (await tok(who)), Origin: "https://phareds.github.io" } }), env); return [r.status, await r.json().catch(() => null)]; };
+{ const [s, d] = await pg("https://coachsite.com.au/drill"); show("page ok", [s, d.title, d.description, d.text.includes("cone gates"), /alert|Menu|Copyright/.test(d.text)]); }
+show("page parent", (await pg("https://coachsite.com.au/drill", "parent1"))[0]);
+show("page http", await pg("http://coachsite.com.au/drill"));
+show("page ip", await pg("https://127.0.0.1/x"));
+show("page ip6", (await pg("https://[::1]/x"))[0]);
+show("page localhost", (await pg("https://localhost/x"))[0]);
+show("page .internal", (await pg("https://db.corp.internal/x"))[0]);
+show("page port", (await pg("https://coachsite.com.au:8443/x"))[0]);
+show("page creds", (await pg("https://a:b@coachsite.com.au/x"))[0]);
+show("page file", (await pg("file:///etc/passwd"))[0]);
+{ const [s, d] = await pg("https://redir.com.au/one"); show("page redirect ok", [s, d?.title]); }
+show("page redirect to IP", await pg("https://redir.com.au/private"));
+show("page redirect to http", (await pg("https://redir.com.au/http"))[0]);
+show("page social", await pg("https://www.instagram.com/p/abc/"));
+show("page pdf", await pg("https://pdfsite.com.au/a.pdf"));
+{ const [s, d] = await pg("https://bigpage.com.au/"); show("page big", [s, d.text.length]); }
+{ const [s, d] = await pg("https://www.youtube.com/watch?v=abcdefghijk"); show("page youtube", [s, d.title, d.description]); }
+show("no private fetches", pageHits.filter((u) => /127\.0\.0\.1|localhost|internal|::1|http:\/\//.test(u)));
+globalThis.fetch = realF2;
