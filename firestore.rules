@@ -36,7 +36,7 @@ service cloud.firestore {
     function myEmail() { return request.auth.token.email.lower(); }
     function emailOk() { return request.auth.token.email_verified == true; }
     function inviteFor(e) { return get(/databases/$(database)/documents/invites/$(e)).data; }
-    function skills() { return ['ballMastery','dribbling','firstTouch','passing','shooting','defending','goalkeeping','fitness','fun','patterns','formation','mindset']; }
+    function skills() { return ['ballMastery','dribbling','firstTouch','passing','shooting','defending','goalkeeping','fitness','fun','patterns','formation','mindset','motivation','futsal','fullDrill','fullSession']; }
 
     // ---------- first-time set-up: the first person to claim admin ----------
     match /config/setup {
@@ -60,6 +60,17 @@ service cloud.firestore {
         && request.resource.data.coachDay is int && request.resource.data.coachDay >= 0 && request.resource.data.coachDay <= 500
         && request.resource.data.clubDay is int && request.resource.data.clubDay >= 0 && request.resource.data.clubDay <= 5000
         && request.resource.data.clubMonth is int && request.resource.data.clubMonth >= 0 && request.resource.data.clubMonth <= 100000
+        && request.resource.data.updatedAt == request.time;
+      allow delete: if isAdmin();
+    }
+
+    // ---------- optional features the administrator switches on or off (the noticeboard and matches start off; the ladder starts on) ----------
+    match /config/features {
+      allow read: if isMember();
+      allow create, update: if isAdmin()
+        && request.resource.data.keys().hasOnly(['noticeboard', 'matches', 'ladder', 'updatedAt'])
+        && request.resource.data.noticeboard is bool && request.resource.data.matches is bool
+        && request.resource.data.get('ladder', true) is bool
         && request.resource.data.updatedAt == request.time;
       allow delete: if isAdmin();
     }
@@ -191,6 +202,31 @@ service cloud.firestore {
         allow delete: if canEditTeam(teamId);
       }
 
+      // Matches: the fixture list, with the ground and any number of match video links.
+      // Club members can read them; only the team's coaches and the admin can change them.
+      match /matches/{matchId} {
+        allow read: if isMember();
+        allow create, update: if canEditTeam(teamId)
+          && existsAfter(/databases/$(database)/documents/teams/$(teamId))
+          && validMatch(request.resource.data);
+        allow delete: if canEditTeam(teamId);
+      }
+
+      // Ladder links: one document for each year, named after the year. Just a link and a short note.
+      // Club members can read them; only the team's coaches and the admin can change them.
+      match /ladders/{year} {
+        allow read: if isMember();
+        allow create, update: if canEditTeam(teamId)
+          && existsAfter(/databases/$(database)/documents/teams/$(teamId))
+          && request.resource.data.keys().hasOnly(['year', 'url', 'note', 'updatedAt'])
+          && request.resource.data.year is int && request.resource.data.year >= 2020 && request.resource.data.year <= 2100
+          && year == string(request.resource.data.year)
+          && request.resource.data.url is string && request.resource.data.url.size() <= 500 && request.resource.data.url.matches('https://.+')
+          && shortText(request.resource.data.get('note', ''), 200)
+          && request.resource.data.updatedAt == request.time;
+        allow delete: if canEditTeam(teamId);
+      }
+
       // Weekly posts.
       match /weeks/{weekId} {
         allow read: if isMember();
@@ -228,6 +264,20 @@ service cloud.firestore {
         && shortText(d.get('intro', ''), 1500)
         && d.items is list && d.items.size() <= 30
         && d.get('order', 0) is int && d.get('order', 0) >= 0 && d.get('order', 0) <= 999;
+    }
+    function validMatch(d) {
+      return d.keys().hasOnly(['date', 'time', 'opponent', 'homeAway', 'ground', 'address', 'round', 'notes', 'videos', 'updatedAt'])
+        && d.updatedAt == request.time
+        && d.date is string && d.date.matches('[0-9]{4}-[0-9]{2}-[0-9]{2}')
+        && d.get('time', '') is string && (d.get('time', '') == '' || d.get('time', '').matches('[0-2][0-9]:[0-5][0-9]'))
+        && shortText(d.get('opponent', ''), 80)
+        && d.get('homeAway', '') in ['', 'home', 'away']
+        && shortText(d.get('ground', ''), 120)
+        && shortText(d.get('address', ''), 200)
+        && shortText(d.get('round', ''), 60)
+        && shortText(d.get('notes', ''), 1500)
+        // as many match video links as the coach likes
+        && d.get('videos', []) is list;
     }
     function validWeek(d) {
       return d.keys().hasOnly(['weekOf', 'title', 'skill', 'sessions', 'notes', 'links', 'updatedAt'])
@@ -313,6 +363,54 @@ service cloud.firestore {
         && request.resource.data.createdBy == resource.data.createdBy
         && request.resource.data.createdAt == resource.data.createdAt;
       allow delete: if isAdmin() || (isApprovedCoach() && resource.data.createdBy == request.auth.uid);
+    }
+
+    // ---------- the coaches' noticeboard: posts and replies, for approved coaches and the administrator only ----------
+    // Parents never see it. A coach changes or deletes their own posts and replies; the administrator can
+    // delete anything and pin posts to the top. New posts only while the administrator has it switched on.
+    function coachOrAdminHere() { return isAdmin() || isApprovedCoach(); }
+    function boardOn() { return exists(/databases/$(database)/documents/config/features)
+      && get(/databases/$(database)/documents/config/features).data.get('noticeboard', false) == true; }
+    match /board/{postId} {
+      function validPost(d) {
+        return d.keys().hasOnly(['topic', 'title', 'body', 'pinned', 'createdBy', 'createdAt', 'editedAt'])
+          && d.topic is string && d.topic.size() > 0 && d.topic.size() <= 40
+          && d.title is string && d.title.size() > 0 && d.title.size() <= 100
+          && shortText(d.get('body', ''), 3000)
+          && d.pinned is bool
+          && d.createdBy is string
+          && d.editedAt == request.time;
+      }
+      allow read: if coachOrAdminHere();
+      allow create: if coachOrAdminHere() && boardOn() && validPost(request.resource.data)
+        && request.resource.data.createdBy == request.auth.uid
+        && request.resource.data.createdAt == request.time
+        && (request.resource.data.pinned == false || isAdmin());
+      // the writer changes the words; the administrator can also pin or unpin
+      allow update: if (coachOrAdminHere() && resource.data.createdBy == request.auth.uid
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['topic', 'title', 'body', 'editedAt'])
+            && validPost(request.resource.data))
+        || (isAdmin() && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['pinned'])
+            && request.resource.data.pinned is bool);
+      allow delete: if isAdmin() || (isApprovedCoach() && resource.data.createdBy == request.auth.uid);
+
+      match /replies/{replyId} {
+        allow read: if coachOrAdminHere();
+        allow create: if coachOrAdminHere() && boardOn()
+          && exists(/databases/$(database)/documents/board/$(postId))
+          && request.resource.data.keys().hasOnly(['body', 'createdBy', 'createdAt'])
+          && request.resource.data.body is string && request.resource.data.body.size() > 0 && request.resource.data.body.size() <= 2000
+          && request.resource.data.createdBy == request.auth.uid
+          && request.resource.data.createdAt == request.time;
+        allow update: if false;
+        // the reply's writer, the post's writer (when deleting their post) or the administrator
+        allow delete: if isAdmin() || (isApprovedCoach() && (resource.data.createdBy == request.auth.uid
+          || get(/databases/$(database)/documents/board/$(postId)).data.createdBy == request.auth.uid));
+      }
+    }
+    // Reading every reply at once, to show them under their posts.
+    match /{path=**}/replies/{replyId} {
+      allow read: if coachOrAdminHere();
     }
 
     // ---------- pre-approved family emails: the document's name is the email, in lower case ----------
