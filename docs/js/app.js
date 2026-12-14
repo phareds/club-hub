@@ -3050,7 +3050,7 @@ const actions = {
     if (rows.querySelectorAll(".home-row").length >= HOME_ITEMS_MAX) { say(`A playlist can have up to ${HOME_ITEMS_MAX} videos.`); return; }
     rows.insertAdjacentHTML("beforeend", homeRow({ title: v.title.slice(0, 120), url: v.url, lib: v.id }));
     refreshHomeLib(f);
-    say(`Added “${v.title}”. Say what to look for in it below.`);
+    say(`Added “${v.title.replace(/[.!?\s]+$/, "")}”. Say what to look for in it below.`);
   },
   deleteHome: async (el) => {
     if (!(await confirmBox("Delete this playlist? The videos stay on YouTube.", "Delete"))) return;
