@@ -2,7 +2,7 @@
 import * as cfg from "./config.js";
 import {
   SKILLS, LEVELS, RATINGS, skillLabel, levelLabel, esc, escLines, safeUrl, platformOf,
-  PLATFORM_LABEL, youtubeId, todayStr, mondayOf, prettyDate, videoScore, addDays,
+  PLATFORM_LABEL, youtubeId, todayStr, mondayOf, prettyDate, videoScore, addDays, needsAccount,
 } from "./util.js";
 import {
   FORMATS, MAX_FORMATIONS, SET_PLAY_TYPES, setPlayType, parseFormation, positionsFor, setPlayPositions,
@@ -167,13 +167,19 @@ function banner({ photo, eyebrow = "", title, sub = "", actions = "", tabs = "",
 
 // ---------------- loading ----------------
 async function loadSession() {
-  S.profile = null; S.freshLineups = null; S.users = null; S.families = null; S.videos = null; S.library = null; S.tpl = {}; S.libUI = null; S.myRatings = {}; S.teamCache = {}; S.coaches = [];
+  S.features = null; S.profile = null; S.freshLineups = null; S.users = null; S.families = null; S.videos = null; S.library = null; S.tpl = {}; S.libUI = null; S.myRatings = {}; S.teamCache = {}; S.coaches = [];
   if (!S.user) return;
   const [profile, teams, setup] = await Promise.all([B.getProfile(S.user.uid), B.listTeams(), B.getSetup()]);
   S.profile = profile; S.teams = teams; S.setup = setup;
   S.board = null; S.matchCache = {}; S.ladderCache = {}; S.ladderUI = {}; S.saveUI = null; S.fxUI = null; S.boardVisit = false;
-  if (isApproved()) [S.coaches, S.features] = await Promise.all([B.listCoaches(), B.getFeatures().catch(() => ({ noticeboard: false, matches: false, ladder: true }))]);
+  if (isApproved()) [S.coaches, S.features] = await Promise.all([B.listCoaches(), B.getFeatures().catch(() => ({ noticeboard: false, matches: false, ladder: true, socialLinks: false }))]);
   await loadClubAI();
+  S.mod = null; S.modShown = false;
+  if (isAdmin() && !EX) {
+    await loadModeration().catch(() => null);
+    const c = modCounts();
+    if (c.waiting || c.overdue) setTimeout(() => toast(c.waiting ? `${plural(c.waiting, "flagged video is", "flagged videos are")} waiting for your review` : `${plural(c.overdue, "hidden video needs", "hidden videos need")} your decision`), 600);
+  }
 }
 // Club AI is for approved coaches and the administrator. Parents never load its settings.
 async function loadClubAI() {
@@ -199,8 +205,11 @@ async function ensureFamilies() {
 }
 async function ensureVideos() {
   if (S.videos) return;
-  const [videos, mine] = await Promise.all([B.listVideos(), B.getMyRatings()]);
-  S.videos = videos; S.myRatings = mine || {};
+  const [videos, mine, flagged] = await Promise.all([B.listVideos(), B.getMyRatings(), EX ? [] : B.listMyFlags().catch(() => [])]);
+  // A video you've flagged stays out of your own lists while the administrator looks at it.
+  S.myFlags = new Set(flagged || []);
+  S.allVideos = videos;
+  S.videos = videos.filter((v) => !S.myFlags.has(v.id) && linkShown(v.url)); S.myRatings = mine || {};
 }
 // Drills and session plans shared by the club's coaches (coaches and the administrator only).
 async function ensureLibrary() {
@@ -271,7 +280,7 @@ async function render() {
       if (!h.startsWith("planedit-")) E = null;
       if (!h.startsWith("planedit-") && !h.startsWith("guide")) S.guideFrom = null;
       if (h !== "notices") S.boardVisit = false;
-      if (EX && /^(guide|start|ai-settings|library|prompts|admin|notices|saves|settings)/.test(h)) html = viewExamplesOnly();
+      if (EX && /^(guide|start|ai-settings|library|prompts|admin|notices|saves|settings|flags)/.test(h)) html = viewExamplesOnly();
       else if (h.startsWith("team-")) html = await viewTeam(h.slice(5));
       else if (h.startsWith("plan-")) html = await viewPlan(h.slice(5));
       else if (h.startsWith("planedit-")) html = await viewPlanEdit(h.slice(9));
@@ -279,8 +288,9 @@ async function render() {
       else if (h.startsWith("matches-")) html = await viewMatches(h.slice(8));
       else if (h.startsWith("ladder-")) html = await viewLadder(h.slice(7));
       else if (h === "notices" && isCoach()) html = await viewNotices();
-      else if (h === "saves" && isCoach()) html = await viewSaves();
+      else if (h === "saves" && isCoach() && socialOn()) html = await viewSaves();
       else if (h === "settings" && isAdmin()) html = viewSettings();
+      else if (h === "flags" && isAdmin()) html = await viewFlags();
       else if ((h === "guide" || h.startsWith("guide-")) && isCoach()) html = await viewGuide(h.startsWith("guide-") ? h.slice(6) : "");
       else if (h === "skills" || h.startsWith("skills-")) html = await viewSkills(h.startsWith("skills-") ? h.slice(7) : undefined);
       else if (h === "way" || h.startsWith("way-")) html = viewWay();
@@ -297,6 +307,7 @@ async function render() {
       else html = await viewHome();
     }
     if (token !== renderToken) return;
+    if (S.user && isAdmin() && location.hash !== "#flags") html = modReminderHTML() + html;
     main.innerHTML = html;
     if (E && location.hash.startsWith("#planedit-")) refreshParts();
     if (location.hash.startsWith("#way-")) document.getElementById(location.hash.slice(1))?.scrollIntoView({ block: "start" });
@@ -334,7 +345,7 @@ function viewSignedOut() {
     </div></section>
     <section class="features"><div class="features-in">
       ${feature("01", "Team Foundations", "How we line up, what each position does as the ball moves, and our corners and free kicks.")}
-      ${feature("02", "Weekly focus", "What we're working on at training this week, with clips from YouTube, Instagram and Facebook.")}
+      ${feature("02", "Weekly focus", "What we're working on at training this week, with clips from YouTube and other video sites.")}
       ${feature("03", "Practice at home", "Ball mastery, passing, shooting and more, from beginner to advanced, rated by parents.")}
     </div></section>
     <section class="split"><div class="ph" style="background-image:url('img/training.jpg')" role="img" aria-label="A club training session at night"></div>
@@ -433,7 +444,7 @@ async function viewHome() {
 
 function linkList(links) {
   const items = (links || []).map((l) => {
-    const url = safeUrl(l.url); if (!url) return "";
+    const url = safeUrl(l.url); if (!url || !linkShown(url)) return "";
     const p = platformOf(url), id = youtubeId(url);
     return `<li class="link-item">${id ? `<button class="mini-thumb" data-action="play" data-yt="${esc(id)}" aria-label="Play video"><img src="https://i.ytimg.com/vi/${esc(id)}/mqdefault.jpg" alt="" loading="lazy"><span class="play">▶</span></button>` : ""}
       <a href="${esc(url)}" target="_blank" rel="noopener noreferrer"><span class="badge plat-${p}">${PLATFORM_LABEL[p]}</span> ${esc(l.title || url)}</a></li>`;
@@ -552,7 +563,7 @@ function viewCoach() {
       ${EX ? "" : tile("#start", "Quick start", "Pick your age group and level, then how many weeks to plan and the skill for each training session. Come back to add more weeks.", "Get started")}
       ${EX ? "" : tile(esc(examplesHref()), "Example teams", "A full U8 (7v7), U10 (9v9) and U14 (11v11) team: Team Foundations, weekly training and Train at home. See them as a coach or as a parent.", "See the example teams")}
       ${EX ? tile(esc(clubSiteHref("coach")), "Back to the club site", "Leave the example teams and go back to your own team.", "Go back") : ""}
-      ${EX ? "" : tile("#saves", "Import from Instagram and Facebook", "Bring in the videos you've saved on Instagram or Facebook. Pick the ones you want for the Skills library, a Train at home playlist or the drills library.", "Import saved videos")}
+      ${EX || !socialOn() ? "" : tile("#saves", "Import from Instagram and Facebook", "Bring in the videos you've saved on Instagram or Facebook. Pick the ones you want for the Skills library, a Train at home playlist or the drills library.", "Import saved videos")}
       ${tile("#templates", "Team Foundations templates", "Team Foundations other coaches have shared as templates for the year. Use one as a starting point for your team.", "See the templates")}
       ${home ? tile(`#planedit-${esc(home.id)}`, "Talk your plan through with AI", "Type or speak what you want in your Team Foundations, positions or weekly sessions. AI sorts it into the right boxes, and you check and change it before anything is saved.", "Open the Team Foundations") : ""}
       ${EX ? "" : tile("#ai-settings", "AI settings", "Use Club AI, or your own Claude, ChatGPT or Gemini account, for AI help with formation roles and sorting playlist videos. Your key stays in this browser only.", "Open AI settings")}
@@ -800,6 +811,7 @@ function watchView(v) {
       <div class="row watch-actions">
         ${url ? `<a class="btn small ghost" href="${esc(url)}" target="_blank" rel="noopener noreferrer">Open on ${PLATFORM_LABEL[p]} ↗</a>` : ""}
         ${canEditVideo(v) ? `<button class="btn small ghost" data-action="editVideo" data-id="${esc(v.id)}">Edit</button><button class="btn small ghost danger-text" data-action="deleteVideo" data-id="${esc(v.id)}">Delete</button>` : ""}
+        ${canFlag() ? `<button class="btn small ghost flag-btn" data-action="flagVideo" data-id="${esc(v.id)}">⚑ Flag this video</button>` : ""}
       </div>
       ${more.length ? `<h4 class="watch-more-h">More ${esc(skillLabel(v.skill).toLowerCase())}</h4><div class="vl-grid small">${more.map(videoCard).join("")}</div>` : ""}
     </div></div>`;
@@ -1161,7 +1173,7 @@ function importHTML(id) {
       <p class="fine"><strong>Or bring in a drill you found.</strong> Upload a document, or paste a link to a web page or a YouTube video. The AI reads it and writes it up in the boxes below for you to check.</p>
       <div class="row wrap"><label class="btn small ghost file-pick">📄 Upload a document<input type="file" class="sr-only" accept="${DOC_ACCEPT}" data-change="aiImportFile" data-panel="${id}"></label><span class="fine">PDF, Word (.docx) or text, up to 10 MB</span></div>
       ${playlistReady() ? `<div class="row import-link"><input type="text" inputmode="url" class="import-url" maxlength="2000" placeholder="https://… a web page or YouTube video" aria-label="Link to a drill"><button type="button" class="btn small ghost" data-action="aiImportLink" data-panel="${id}">Read the link</button></div>` : ""}
-      <p class="fine">Documents are read on your device and only their words go to the AI. Links are read by the club's helper, and only public pages${playlistReady() ? ": Instagram, Facebook and TikTok posts usually need you to be signed in, so copy the words from the post into the box above instead" : ""}. Please don't use anything with children's names in it.</p>
+      <p class="fine">Documents are read on your device and only their words go to the AI. Links are read by the club's helper, and only public pages${playlistReady() && socialOn() ? ": Instagram, Facebook and TikTok posts usually need you to be signed in, so copy the words from the post into the box above instead" : ""}. Please don't use anything with children's names in it.</p>
     </div>`;
 }
 async function importAndAsk(id, read) {
@@ -1342,8 +1354,10 @@ async function viewAdmin() {
     ${clubAiCard()}
 
     <a class="card way-link" href="#settings"><strong>Club settings</strong>
-      <span class="muted">Switch optional parts on or off: the coaches' noticeboard (${featureOn("noticeboard") ? "on" : "off"}), matches (${featureOn("matches") ? "on" : "off"}) and the ladder (${featureOn("ladder") ? "on" : "off"}) on the team pages.</span>
+      <span class="muted">Switch optional parts on or off: the coaches' noticeboard (${featureOn("noticeboard") ? "on" : "off"}), matches (${featureOn("matches") ? "on" : "off"}), the ladder (${featureOn("ladder") ? "on" : "off"}) and video links that need an account (${featureOn("socialLinks") ? "on" : "off"}) on the team pages.</span>
       <span class="more">Open Club settings →</span></a>
+
+    ${modAdminCard()}
 
     <div class="card"><h2>Families</h2>
       <p>${fam.waiting.length ? `<strong>${fam.waiting.length} waiting for approval</strong>` : "Nobody waiting"} · ${fam.invites.length} pre-approved email${fam.invites.length === 1 ? "" : "s"}</p>
@@ -1533,7 +1547,7 @@ function weekForm(teamId, w) {
     <div id="session-rows" class="stack">${sess.map(sessionEdit).join("")}</div>
     ${sess.length < 3 ? `<button type="button" class="btn small ghost" data-action="addSession">+ Another session</button>` : ""}
     <label>Message for parents and players<textarea name="notes" rows="5" maxlength="3000" placeholder="What we're working on and what to try at home">${esc(w.notes)}</textarea></label>
-    <fieldset class="links-edit"><legend>Clips to watch (YouTube, Facebook, Instagram…)</legend>
+    <fieldset class="links-edit"><legend>Clips to watch (${esc(clipSites())})</legend>
       <div id="link-rows">${links.map(linkRow).join("")}</div>
       <button type="button" class="btn small ghost" data-action="addLinkRow">+ Another link</button>
     </fieldset>
@@ -1623,7 +1637,7 @@ function videoForm(v) {
   v = v || { title: "", url: "", skill: S.filter.skill || "ballMastery", level: "beginner", description: "" };
   return `<form data-form="video" data-id="${esc(v.id || "")}" class="dlg-body stack">
     <h2>${v.id ? "Edit video" : "Add a video"}</h2>
-    <label>Link (YouTube, Facebook, Instagram, TikTok…)<input name="url" type="url" required value="${esc(v.url)}" placeholder="https://…"></label>
+    <label>Link (${esc(clipSites(true))})<input name="url" type="url" required value="${esc(v.url)}" placeholder="https://…"></label>
     <label>Title<input name="title" required maxlength="120" value="${esc(v.title)}"></label>
     <div class="row wrap"><label>Skill<select name="skill">${skillOptions(v.skill)}</select></label><label>Level<select name="level">${levelOptions(v.level)}</select></label></div>
     <label>Tip for parents (optional)<textarea name="description" rows="3" maxlength="500">${esc(v.description)}</textarea></label>
@@ -1854,10 +1868,10 @@ function lineupHTML(p) {
   const m = ui.mi >= 0 ? moments[ui.mi] : null;
   if (m) ui.cell = m.cell;
   if (!cellRC(ui.cell, n)) ui.cell = startCell(n);
-  const positions = viewPositions(p, f);
+  const all = viewPositions(p, f), positions = shownRoles(all, ui.teamId);
   if (!positions.some((x) => x.key === ui.role)) ui.role = null;
   const rc = cellRC(ui.cell, n);
-  const players = cellPositions(positions, f.cells, ui.cell, n);
+  const players = cellPositions(all, f.cells, ui.cell, n); // everyone stays on the pitch; roles not picked are faded
   const sel = positions.find((x) => x.key === ui.role);
   const tabs = p.formations.length > 1 ? `<div class="form-tabs" role="tablist" aria-label="Formations">${p.formations.map((g, i) =>
     `<button type="button" role="tab" aria-selected="${i === ui.fi}" class="${i === ui.fi ? "on" : ""}" data-action="pickForm" data-i="${i}"><b>${esc(g.formation)}</b> ${esc(formTitle(g, i))}</button>`).join("")}</div>` : "";
@@ -1872,16 +1886,53 @@ function lineupHTML(p) {
       ${f.videos?.length ? `<div class="sec-videos">${linkList(f.videos)}</div>` : ""}
       ${mTabs}
       <p class="fine">${moments.length ? "Pick a ball position above, or tap any square, to see where everyone goes and what each player does." : "Tap a square to move the ball there and see where everyone goes."} Tap a player to see the area they cover. We attack up the screen.</p>
-      <div class="pitch-wrap">${pitchSVG({ id: "view", players, ball: ballSpot(n, rc[0], rc[1]), tap: true, selected: ui.role, grid: n, cell: ui.cell, ballDrag: true, label: "Team shape" })}</div>
+      ${roleFilterHTML(all, ui.teamId, "view")}
+      <div class="pitch-wrap">${pitchSVG({ id: "view", players, ball: ballSpot(n, rc[0], rc[1]), tap: true, selected: ui.role, grid: n, cell: ui.cell, ballDrag: true, label: "Team shape", dim: all.filter((x) => !positions.includes(x)).map((x) => x.key) })}</div>
       <div class="phase-note" id="phase-note">${cellNoteHTML(f, n, ui.cell, m, positions)}</div>
       <div class="role-chips">${positions.map((x) => `<button type="button" class="role-chip ${x.key === ui.role ? "on" : ""}" data-action="pickRole" data-key="${esc(x.key)}"><b>${esc(x.abbr)}</b> ${esc(x.name)}${x.kid ? ` ${kidTag(x)}` : ""}</button>`).join("")}</div>
       <div id="role-detail" class="role-detail" ${sel ? "" : "hidden"}>${sel ? roleDetailHTML(f, sel, m) : ""}</div>
     </article>
-    <details class="card roles-all"><summary>Read every role</summary>
+    <details class="card roles-all"><summary>${positions.length < all.length ? "Read these roles" : "Read every role"}</summary>
       ${positions.map((x) => `<div class="role-row"><h4><span class="abbr">${esc(x.abbr)}</span> ${esc(x.name)}${x.kid ? ` ${kidTag(x)}` : ""}</h4>${f.roles[x.key]?.text ? `<p>${escLines(f.roles[x.key].text)}</p>` : `<p class="muted">Not written yet.</p>`}</div>`).join("")}
     </details>`;
 }
 const viewPositions = (p, f) => withKids(named(f, positionsOfForm(p.format, f)), kidsOf(S.teamCache[S.planUI.teamId]?.lineup, S.planUI.fi));
+// ---- role filter: show only some roles, for example LB only, or LB, RB and CB ----
+// Picked by the position's short name, so "CB" picks every centre back. Nothing picked means every role.
+// The pick is kept on this device for each team, so a parent can keep their child's position picked.
+const roleFilterKey = (teamId) => `lusc.roleFilter.${teamId}`;
+const rfPicks = {}; // team id -> the short names picked, loaded once from this device
+function rolePicks(teamId = S.planUI.teamId) {
+  const k = String(teamId || "");
+  if (!Array.isArray(rfPicks[k])) {
+    let v; try { v = JSON.parse(localStorage.getItem(roleFilterKey(k)) || "[]"); } catch { v = []; }
+    rfPicks[k] = (Array.isArray(v) ? v : []).filter((a) => typeof a === "string" && a.length <= 8).slice(0, 30);
+  }
+  return rfPicks[k];
+}
+function setRolePicks(teamId, list) {
+  rfPicks[String(teamId || "")] = list;
+  try { localStorage.setItem(roleFilterKey(teamId), JSON.stringify(list)); } catch {}
+}
+function shownRoles(all, teamId) {
+  const picked = rolePicks(teamId).filter((a) => all.some((x) => x.abbr === a));
+  return picked.length ? all.filter((x) => picked.includes(x.abbr)) : all;
+}
+// Its own panel, so it doesn't look like the position buttons: a title, tick boxes, and a Clear button beside them.
+function roleFilterHTML(all, teamId, where = "view") {
+  const abbrs = [...new Set(all.map((x) => x.abbr))], picked = rolePicks(teamId).filter((a) => abbrs.includes(a));
+  const shown = picked.length ? all.filter((x) => picked.includes(x.abbr)).length : all.length;
+  const btn = (a) => `<button type="button" class="rf-chip ${picked.includes(a) ? "on" : ""}" data-action="roleFilter" data-where="${where}" data-team="${esc(teamId)}" data-abbr="${esc(a)}" aria-pressed="${picked.includes(a)}"><span class="rf-box" aria-hidden="true">${picked.includes(a) ? "✓" : ""}</span>${esc(a)}</button>`;
+  return `<section class="role-filter${picked.length ? " active" : ""}" aria-label="Filter positions">
+    <div class="rf-head">
+      <span class="rf-title"><svg class="rf-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5h18l-7 8v6l-4-2v-4z"/></svg>Filter positions</span>
+      <span class="rf-status" aria-live="polite">${picked.length ? `Showing ${esc(picked.join(", "))} (${shown} of ${all.length})` : `Showing all ${all.length}`}</span>
+      <button type="button" class="rf-clear" data-action="roleFilter" data-where="${where}" data-team="${esc(teamId)}" data-abbr="" ${picked.length ? "" : "disabled"}>✕ Clear filter</button>
+    </div>
+    <div class="rf-chips" role="group" aria-label="Positions to show">${abbrs.map(btn).join("")}</div>
+    <p class="rf-hint">${picked.length ? "Tap a position again to take it off, or Clear filter to see everyone." : "Tick one or more positions to see only those players and their instructions."}</p>
+  </section>`;
+}
 function formationWords(f) {
   const n = f.split("-");
   if (n.length === 2) return `${n[0]} at the back, ${n[1]} up front`;
@@ -1913,7 +1964,7 @@ function showCell(cell, mi) {
   const moments = f.moments || [];
   S.planUI.cell = cell;
   S.planUI.mi = Number.isInteger(mi) && moments[mi] ? mi : moments.findIndex((x) => x.cell === cell);
-  const m = S.planUI.mi >= 0 ? moments[S.planUI.mi] : null, positions = viewPositions(p, f);
+  const m = S.planUI.mi >= 0 ? moments[S.planUI.mi] : null, positions = shownRoles(viewPositions(p, f));
   const svg = document.querySelector('svg[data-pitch="view"]');
   if (svg) movePitch(svg, cellPositions(positionsOfForm(p.format, f), f.cells, cell, n), ballSpot(n, rc[0], rc[1]), cell);
   const note = document.getElementById("phase-note"); if (note) note.innerHTML = cellNoteHTML(f, n, cell, m, positions);
@@ -2130,7 +2181,7 @@ async function viewPlanEdit(teamId) {
 
     <article class="card stack">
       <h2>6. Videos</h2>
-      <p class="fine">Clips the team can come back to all season, from YouTube, Facebook or Instagram. Paste the link and add a short title.</p>
+      <p class="fine">Clips the team can come back to all season, from ${socialOn() ? "YouTube, Facebook or Instagram" : "YouTube, Vimeo or another video site"}. Paste the link and add a short title.</p>
       ${p.videos.map((v, i) => `<div class="link-row"><input maxlength="100" placeholder="Title (optional)" data-bind="videos.${i}.title" value="${esc(v.title)}" aria-label="Video title"><input type="url" placeholder="https://…" data-bind="videos.${i}.url" value="${esc(v.url)}" aria-label="Video link"><button type="button" class="x" data-action="vidRemove" data-i="${i}" aria-label="Remove video">✕</button></div>`).join("")}
       ${p.videos.length < VIDEO_MAX ? `<div class="row"><button type="button" class="btn ghost" data-action="vidAdd">+ Add a video</button></div>` : ""}
       ${partSaveHTML("vids")}
@@ -2150,7 +2201,7 @@ function vidsEditHTML(path, list, label) {
     <p class="sec-vids-head"><strong>${esc(label)}</strong> <span class="fine">${list.length} of ${SECTION_VIDEO_MAX}</span></p>
     ${list.map((v, i) => `<div class="link-row"><input maxlength="100" placeholder="Title (optional)" data-bind="${path}.${i}.title" value="${esc(v.title)}" aria-label="Video title"><input type="url" placeholder="https://…" data-bind="${path}.${i}.url" value="${esc(v.url)}" aria-label="Video link"><button type="button" class="x" data-action="secVidRemove" data-path="${path}" data-i="${i}" aria-label="Remove video">✕</button></div>`).join("")}
     ${list.length < SECTION_VIDEO_MAX ? `<button type="button" class="btn small ghost" data-action="secVidAdd" data-path="${path}">+ Add a video</button>` : ""}
-    ${list.length ? "" : `<p class="fine">Link a clip from YouTube, Facebook, Instagram, TikTok or any web page that starts with https://, to show what you're looking for.</p>`}
+    ${list.length ? "" : `<p class="fine">Link a clip from ${socialOn() ? "YouTube, Facebook, Instagram, TikTok" : "YouTube, Vimeo"} or any web page that starts with https://, to show what you're looking for.</p>`}
   </div>`;
 }
 // The ball position picked in the editor (E.mi): -1 means any square, with no tab.
@@ -2176,6 +2227,7 @@ function shapeEdHTML() {
   const positions = withKids(named(f, positionsOfForm(p.format, f)), kidsOf(E.lineup, E.fi));
   if (!positions.some((x) => x.key === E.role)) E.role = null;
   const players = cellPositions(positions, f.cells, E.cell, n);
+  const shown = shownRoles(positions, E.teamId), dim = positions.filter((x) => !shown.includes(x)).map((x) => x.key);
   const done = doneCells(f, n);
   const sel = positions.find((x) => x.key === E.role);
   const moments = f.moments || [];
@@ -2188,14 +2240,15 @@ function shapeEdHTML() {
       <h4>What each player does: ${esc(momentTitle(m, E.mi))}</h4>
       <p class="fine">Short and simple, so the kids can follow it. Leave a box empty if there's nothing extra for that player.</p>
       ${aiPanelHTML("moment")}
-      ${positions.map((x) => `<label class="moment-row"><span class="moment-who"><span class="abbr">${esc(x.abbr)}</span> ${esc(x.name)}${x.kid ? ` ${kidTag(x)}` : ""}</span><textarea rows="2" maxlength="${MOMENT_NOTE_MAX}" data-bind="formations.${E.fi}.moments.${E.mi}.notes.${esc(x.key)}" placeholder="What this player does when the ball is here">${esc(m.notes?.[x.key] || "")}</textarea></label>`).join("")}
+      ${shown.length < positions.length ? `<p class="fine rf-edit-note">Only the filtered positions are showing. Everyone else's instructions are kept.</p>` : ""}
+      ${positions.map((x) => `<label class="moment-row"${shown.includes(x) ? "" : " hidden"}><span class="moment-who"><span class="abbr">${esc(x.abbr)}</span> ${esc(x.name)}${x.kid ? ` ${kidTag(x)}` : ""}</span><textarea rows="2" maxlength="${MOMENT_NOTE_MAX}" data-bind="formations.${E.fi}.moments.${E.mi}.notes.${esc(x.key)}" placeholder="What this player does when the ball is here">${esc(m.notes?.[x.key] || "")}</textarea></label>`).join("")}
       ${vidsEditHTML(`formations.${E.fi}.moments.${E.mi}.videos`, m.videos, "Videos for this ball position")}
       ${moments.length > 1 ? `<div class="row end"><button type="button" class="btn small ghost danger-text" data-action="momentRemove">Remove this ball position</button></div>` : ""}
     </div>` : "";
-  return `${tabs}${head}<div class="role-chips tight" aria-label="Pick a player">${positions.map((x) => `<button type="button" class="role-chip ${x.key === E.role ? "on" : ""}" data-action="edRole" data-key="${esc(x.key)}" title="${esc(x.name)}"><b>${esc(x.abbr)}</b>${kidTag(x)}</button>`).join("")}</div>
+  return `${tabs}${head}${roleFilterHTML(positions, E.teamId, "edit")}<p class="rc-label">Positions</p><div class="role-chips tight" aria-label="Pick a player">${positions.map((x) => `<button type="button" class="role-chip ${x.key === E.role ? "on" : ""}" data-action="edRole" data-key="${esc(x.key)}" title="${esc(x.name)}"><b>${esc(x.abbr)}</b>${kidTag(x)}</button>`).join("")}</div>
     ${sel ? `<div class="rename-pos row wrap"><label>Short label<input maxlength="${ABBR_MAX}" data-bind="formations.${E.fi}.roles.${esc(sel.key)}.abbr" data-pos-label="${esc(sel.key)}" data-auto="${esc(positionsOfForm(p.format, f).find((x) => x.key === sel.key)?.abbr || "")}" value="${esc(f.roles[sel.key]?.abbr || "")}" placeholder="${esc(positionsOfForm(p.format, f).find((x) => x.key === sel.key)?.abbr || "")}" autocomplete="off" spellcheck="false"></label><label class="grow">Position name<input maxlength="40" data-bind="formations.${E.fi}.roles.${esc(sel.key)}.name" data-pos-name="${esc(sel.key)}" data-auto="${esc(positionsOfForm(p.format, f).find((x) => x.key === sel.key)?.name || "")}" value="${esc(f.roles[sel.key]?.name || "")}" placeholder="${esc(positionsOfForm(p.format, f).find((x) => x.key === sel.key)?.name || "")}"></label><label class="grow">Child's name<input maxlength="${KID_MAX}" data-kid="${esc(sel.key)}" value="${esc(sel.kid || "")}" placeholder="Optional, e.g. Johnny" autocomplete="off"></label></div>
       <p class="fine kid-note">Use a first name only. Only this team's coaches and parents can see it. It's never sent to the AI helper and never copied into a template or another team.</p>` : `<p class="fine center">Pick a player to rename their position or add the child who plays there.</p>`}
-    <div class="pitch-wrap">${pitchSVG({ id: "edit-shape", players, ball: ballSpot(n, rc[0], rc[1]), editable: true, selected: E.role, grid: n, cell: E.cell, done, handles: true, kids: true, label: "Team shape editor" })}</div>
+    <div class="pitch-wrap">${pitchSVG({ id: "edit-shape", players, ball: ballSpot(n, rc[0], rc[1]), editable: true, selected: E.role, grid: n, cell: E.cell, done, handles: true, kids: true, label: "Team shape editor", dim })}</div>
     <p class="cell-now"><strong>${esc(cellLabel(n, E.cell))}</strong> · ${done.length} of ${n * n} squares set up</p>
     <p class="fine center">${sel ? `Drag the round corners of the ${esc(sel.name)}'s yellow box to set the area they cover. Tap them again to stop.` : "Tap a player, or pick one above, to show and change the area they cover."}</p>
     <label>Note for this row (“${esc(rowLabel(n, rc[0]))}”)<textarea rows="2" maxlength="${NOTE_MAX}" data-bind="formations.${E.fi}.rowNotes.${rc[0]}" placeholder="e.g. Stay calm and pass out. Midfielders come short to help.">${esc(f.rowNotes[rc[0]])}</textarea></label>
@@ -2260,6 +2313,7 @@ function cleanPlan(p, lenient = false) {
   const vids = (list, where, max = SECTION_VIDEO_MAX) => (Array.isArray(list) ? list : []).filter(isObj)
     .map((v) => ({ title: txt(v.title, 100), url: txt(v.url, 500) })).filter((v) => v.url).slice(0, lenient ? max : undefined).map((v) => {
       const url = safeUrl(v.url);
+      if (url && !lenient) checkOpenLinks([url]);
       if (url) return { title: v.title, url };
       const why = `This video link${where ? ` in ${where}` : ""} needs to start with https:// — ${v.url}`;
       if (!lenient) throw new Error(why);
@@ -2526,7 +2580,7 @@ function atHomeSummary(teamId) {
 }
 function homeItem(it) {
   const url = safeUrl(it.url);
-  if (!url) return "";
+  if (!url || !linkShown(url)) return "";
   const p = platformOf(url), id = youtubeId(url);
   return `<li class="home-item"><div class="link-item">${id ? `<button class="mini-thumb" data-action="play" data-yt="${esc(id)}" aria-label="Play video"><img src="https://i.ytimg.com/vi/${esc(id)}/mqdefault.jpg" alt="" loading="lazy"><span class="play">▶</span></button>` : ""}
     <a href="${esc(url)}" target="_blank" rel="noopener noreferrer"><span class="badge plat-${p}">${PLATFORM_LABEL[p]}</span> ${esc(it.title || url)}</a></div>
@@ -2807,6 +2861,12 @@ const actions = {
   },
   addLinkRow: () => document.getElementById("link-rows").insertAdjacentHTML("beforeend", linkRow()),
   removeLinkRow: (el) => el.closest(".link-row").remove(),
+  roleFilter: (el) => {
+    const team = el.dataset.team || "", a = el.dataset.abbr || "", list = rolePicks(team);
+    setRolePicks(team, !a ? [] : list.includes(a) ? list.filter((x) => x !== a) : [...list, a]);
+    if (el.dataset.where === "edit") refreshShape(); else redrawLineup();
+    [...document.querySelectorAll(".role-filter [data-abbr]")].find((b) => b.dataset.abbr === a)?.focus();
+  },
   pickRole: (el) => {
     const key = el.dataset.key;
     S.planUI.role = S.planUI.role === key ? null : key;
@@ -3345,6 +3405,7 @@ const forms = {
     const links = [...f.querySelectorAll(".link-row")].map((r) => ({ title: r.querySelector("[name=lt]").value.trim(), url: r.querySelector("[name=lu]").value.trim() })).filter((l) => l.url);
     const bad = links.find((l) => !safeUrl(l.url));
     if (bad) throw new Error(`This link needs to start with https:// — ${bad.url}`);
+    checkOpenLinks(links.map((l) => l.url));
     if (links.length > 12) throw new Error("Please keep it to 12 links or fewer.");
     const sessions = [...f.querySelectorAll(".session-edit")].slice(0, 3).map((fs, i) => ({
       name: fs.querySelector("[name=sn]").value.trim().slice(0, 30) || `Training ${i + 1}`,
@@ -3373,6 +3434,7 @@ const forms = {
     if (v("minutes") && !(mins >= 1 && mins <= 120)) throw new Error("Minutes should be between 1 and 120.");
     const link = v("link") ? safeUrl(v("link")) : "";
     if (v("link") && !link) throw new Error("The video link needs to start with https://");
+    checkOpenLinks([link]);
     const ages = [...f.querySelectorAll("input[name=age]")].filter((x) => x.checked && AGE_GROUPS.includes(x.value)).map((x) => x.value);
     const steps = v("steps").slice(0, LIB_MAX.steps), setup = v("setup").slice(0, LIB_MAX.setup), points = v("points").slice(0, LIB_MAX.points);
     const board = boardText(f.querySelector('[name="board"]')?.value || "");
@@ -3394,6 +3456,7 @@ const forms = {
     if (noLink) throw new Error(`Each video needs its link${noLink.title ? `: “${noLink.title}”` : ""}.`);
     const bad = rows.find((x) => !safeUrl(x.url));
     if (bad) throw new Error(`This link needs to start with https:// — ${bad.url}`);
+    checkOpenLinks(rows.map((x) => x.url));
     const items = rows.map((x) => ({ title: x.title.slice(0, 120), url: safeUrl(x.url), note: x.note.slice(0, 1000) }));
     const { home } = await ensureTeam(teamId);
     if (scrubDeep({ title, intro, items: items.map(({ title: t, note }) => ({ t, note })) }, knownKidNames()).count)
@@ -3430,6 +3493,7 @@ const forms = {
   video: async (f) => {
     const url = safeUrl(f.elements["url"].value);
     if (!url) throw new Error("The link needs to start with https://");
+    checkOpenLinks([url]);
     await B.saveVideo(f.dataset.id || null, { title: f.elements["title"].value.trim(), url, skill: f.elements["skill"].value, level: f.elements["level"].value, description: f.elements["description"].value.trim() });
     S.videos = null; closeDialog(); toast("Video saved");
   },
@@ -3441,12 +3505,24 @@ const forms = {
 const FEATURES = {
   noticeboard: { title: "Coaches' noticeboard", text: "A place for the club's coaches to ask for help, share what worked at training and post club news, like a forum. Only approved coaches and you can see it. Parents never see it." },
   matches: { title: "Matches", text: "A Matches tab on every team page with the team's fixture list: date, kick-off, opponent, home or away, the ground with a map link, and links to match videos. Coaches add matches one at a time or import a fixture list. The team's families can see it." },
+  socialLinks: { title: "Videos that need an account to watch", text: "Lets coaches link to videos on Facebook, Instagram, TikTok and other sites where you need an account to watch, and import the videos they've saved there. While it's off, those links are hidden everywhere, coaches can't add new ones, and the import page is switched off. Nothing is deleted. YouTube, Vimeo and other open video sites always work." },
   ladder: { title: "Ladder", text: "A Ladder tab on every team page. Coaches add the link to their team's live ladder on PlayHQ or Dribl for each season, and families open it from there. Until a link is added, the tab says the ladder isn't up yet." },
 };
 const featureOn = (k) => S.features?.[k] === true;
 const boardOn = () => !EX && featureOn("noticeboard") && isCoach();
 const matchesOn = () => featureOn("matches");
 const ladderOn = () => featureOn("ladder");
+// Links to sites that need an account to watch (Facebook, Instagram, TikTok and the like) are off unless the
+// administrator switches them on. While off they're hidden, can't be added, and the import page is off.
+const socialOn = () => !EX && featureOn("socialLinks");
+const linkShown = (url) => socialOn() || !needsAccount(url);
+const clipSites = (tiktok = false) => socialOn() ? `YouTube, Facebook, Instagram${tiktok ? ", TikTok" : ""}…` : "YouTube, Vimeo…";
+const ACCOUNT_LINK_MSG = "This link is to a site where you need an account to watch, and the club has those switched off. Please use YouTube, Vimeo or another open video site";
+function checkOpenLinks(urls) {
+  if (socialOn()) return;
+  const bad = (urls || []).find((u) => u && needsAccount(u));
+  if (bad) throw new Error(`${ACCOUNT_LINK_MSG}: ${bad}`);
+}
 
 function viewSettings() {
   const row = (k) => `<div class="feature-row">
@@ -3859,6 +3935,7 @@ function savesFilter(el) {
   document.querySelectorAll(".save-row").forEach((row) => { row.hidden = !saveShown(u, u.items[+row.dataset.si]); });
 }
 async function addSaves() {
+  if (!socialOn()) throw new Error("Importing saved videos is switched off for the club.");
   const u = S.saveUI, err = document.querySelector(".saves-err");
   const idx = [...new Set(u.picked)].filter((i) => u.items[i]);
   const items = idx.map((i) => u.items[i]);
@@ -3906,7 +3983,128 @@ async function addSaves() {
   return `Added ${adding.length} link${adding.length === 1 ? "" : "s"} to “${h.title}”.${left ? ` ${left} didn't fit: a playlist holds up to ${HOME_ITEMS_MAX}.` : ""}${dup ? ` ${dup} ${dup === 1 ? "was" : "were"} already there.` : ""}`;
 }
 
+// ---------------- flagged videos (14 Dec 2026) ----------------
+// Anyone signed in can flag a Skills video. The administrator sees the flags in Admin > Flagged videos, with a
+// reminder on every page while any wait. They can keep the video (clear the flags), hide it from everyone for up to
+// 30 days, or delete it for good. When a hidden video's days are up it stays hidden, and the reminder asks the
+// administrator to delete it or put it back. Nothing is deleted without them. Flags never show who flagged a video.
+const FLAG_REASONS = [["children", "Not suitable for children"], ["notSoccer", "Not about soccer"], ["broken", "The link doesn't work"], ["other", "Something else"]];
+const flagReason = (k) => (FLAG_REASONS.find((r) => r[0] === k) || FLAG_REASONS[3])[1];
+const HIDE_MAX_DAYS = 30;
+const canFlag = () => !EX && isApproved();
+const auDate = (sec) => new Date(sec * 1000).toLocaleDateString("en-AU", { day: "numeric", month: "short", year: "numeric" });
+async function loadModeration() {
+  if (!isAdmin() || EX) return (S.mod = null);
+  const [flags, hidden] = await Promise.all([B.listFlags(), B.listHiddenVideos()]);
+  return (S.mod = { flags, hidden });
+}
+function modCounts() {
+  const m = S.mod; if (!m) return { waiting: 0, overdue: 0, hidden: 0 };
+  const hiddenIds = new Set(m.hidden.map((h) => h.id)), now = Date.now() / 1000;
+  return {
+    waiting: new Set(m.flags.filter((f) => !hiddenIds.has(f.videoId)).map((f) => f.videoId)).size,
+    overdue: m.hidden.filter((h) => h.hiddenUntil.seconds <= now).length,
+    hidden: m.hidden.length,
+  };
+}
+const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
+function modReminderHTML() {
+  const c = modCounts(); if (!c.waiting && !c.overdue) return "";
+  const bits = [];
+  if (c.waiting) bits.push(`${plural(c.waiting, "flagged video is", "flagged videos are")} waiting for your review.`);
+  if (c.overdue) bits.push(`${plural(c.overdue, "hidden video has", "hidden videos have")} reached the end of ${c.overdue === 1 ? "its" : "their"} ${HIDE_MAX_DAYS} days: delete ${c.overdue === 1 ? "it" : "them"} or put ${c.overdue === 1 ? "it" : "them"} back.`);
+  return `<a class="mod-remind${c.overdue ? " overdue" : ""}" href="#flags"><span class="mr-icon" aria-hidden="true">⚑</span><span>${esc(bits.join(" "))}</span><span class="more">Review now →</span></a>`;
+}
+function modAdminCard() {
+  if (EX) return "";
+  const c = modCounts();
+  return `<a class="card way-link" href="#flags"><strong>Flagged videos${c.waiting ? ` (${c.waiting})` : ""}</strong>
+    <span class="muted">${c.waiting ? `${plural(c.waiting, "video is", "videos are")} waiting for your review.` : "No flags waiting."}${c.hidden ? ` ${plural(c.hidden, "video is", "videos are")} hidden.` : ""} Anyone signed in can flag a Skills video.</span>
+    <span class="more">Open flagged videos →</span></a>`;
+}
+async function viewFlags() {
+  await loadModeration();
+  if (!S.allVideos) { S.videos = null; await ensureVideos(); }
+  const m = S.mod, now = Date.now() / 1000;
+  const byVideo = new Map();
+  for (const f of m.flags) { if (!byVideo.has(f.videoId)) byVideo.set(f.videoId, []); byVideo.get(f.videoId).push(f); }
+  const hiddenIds = new Set(m.hidden.map((h) => h.id));
+  const live = new Map((S.allVideos || []).map((v) => [v.id, v]));
+  const reasonsHTML = (flags) => flags.length ? `<ul class="flag-reasons">${flags.sort((a, b) => b.at.seconds - a.at.seconds).map((f) =>
+    `<li><strong>${esc(flagReason(f.reason))}</strong>${f.note ? `: ${esc(f.note)}` : ""} <span class="fine">· ${esc(auDate(f.at.seconds || now))}</span></li>`).join("")}</ul>` : "";
+  const head = (v) => `<h3>${esc(v.title)}</h3><p class="fine">${esc(skillLabel(v.skill))} · ${esc(levelLabel(v.level))}${safeUrl(v.url) ? ` · <a href="${esc(safeUrl(v.url))}" target="_blank" rel="noopener noreferrer">Open the video ↗</a>` : ""}</p>`;
+  const hideForm = (id) => `<form data-form="modHide" data-id="${esc(id)}" class="row wrap mod-hide"><label class="row">Hide from everyone for
+      <select name="days">${[7, 14, 30].map((d) => `<option value="${d}" ${d === HIDE_MAX_DAYS ? "selected" : ""}>${d} days</option>`).join("")}</select></label>
+      <button class="btn small">Hide</button></form>`;
+  const waiting = [...byVideo].filter(([vid]) => !hiddenIds.has(vid));
+  const waitingHTML = waiting.map(([vid, flags]) => {
+    const v = live.get(vid), ids = flags.map((f) => f.id).join(",");
+    if (!v) return `<article class="card flag-card"><h3>A video that's already been deleted</h3>${reasonsHTML(flags)}
+      <div class="row"><button class="btn small" data-action="modClear" data-flags="${esc(ids)}">Clear these flags</button></div></article>`;
+    return `<article class="card flag-card">${head(v)}
+      <p><span class="badge flag-count">${plural(flags.length, "flag", "flags")}</span> The video is still showing to everyone else.</p>
+      ${reasonsHTML(flags)}
+      <div class="row wrap mod-actions">
+        <button class="btn small ghost" data-action="modReinstate" data-id="${esc(vid)}" data-flags="${esc(ids)}">Keep it and clear the flags</button>
+        <button class="btn small ghost danger-text" data-action="modRemove" data-id="${esc(vid)}" data-flags="${esc(ids)}" data-title="${esc(v.title)}">Delete for good</button>
+      </div>
+      ${hideForm(vid)}</article>`;
+  }).join("");
+  const hiddenHTML = [...m.hidden].sort((a, b) => a.hiddenUntil.seconds - b.hiddenUntil.seconds).map((h) => {
+    const flags = byVideo.get(h.id) || [], ids = flags.map((f) => f.id).join(","), over = h.hiddenUntil.seconds <= now;
+    const left = Math.max(0, Math.ceil((h.hiddenUntil.seconds - now) / 86400));
+    return `<article class="card flag-card${over ? " overdue" : ""}">${head(h)}
+      <p>${over ? `<strong>Its ${HIDE_MAX_DAYS} days ended on ${esc(auDate(h.hiddenUntil.seconds))}.</strong> It stays hidden until you delete it or put it back.`
+        : `Hidden from everyone until ${esc(auDate(h.hiddenUntil.seconds))} (${plural(left, "day", "days")} left). Hidden on ${esc(auDate(h.hiddenAt.seconds || now))}.`}</p>
+      ${reasonsHTML(flags)}
+      <div class="row wrap mod-actions">
+        <button class="btn small" data-action="modReinstate" data-id="${esc(h.id)}" data-flags="${esc(ids)}">Put it back</button>
+        <button class="btn small ghost danger-text" data-action="modRemove" data-id="${esc(h.id)}" data-flags="${esc(ids)}" data-title="${esc(h.title)}">Delete for good</button>
+        ${B.isPreview && !over ? `<button class="btn small ghost" data-action="modAgePreview" data-id="${esc(h.id)}">Preview only: pretend the ${HIDE_MAX_DAYS} days are up</button>` : ""}
+      </div></article>`;
+  }).join("");
+  return `${banner({ photo: PHOTOS.admin, eyebrow: "Club administrator", title: "Flagged videos", sub: "Videos people have flagged, and videos you've hidden", small: true })}
+    <div class="card"><p>Anyone signed in can flag a Skills video. You don't see who flagged it, only why. For each video you can:</p>
+      <ul><li><strong>Keep it:</strong> it stays in the Skills library and the flags are cleared.</li>
+      <li><strong>Hide it:</strong> nobody but you can see it, for up to ${HIDE_MAX_DAYS} days. Its ratings are kept.</li>
+      <li><strong>Delete it for good:</strong> the video, its ratings and its flags are removed.</li></ul>
+      <p class="fine">When a hidden video's days are up, it stays hidden and you'll see a reminder until you delete it or put it back. Nothing is deleted without you.</p></div>
+    <h2 class="section">Waiting for review (${waiting.length})</h2>
+    ${waitingHTML || `<div class="card"><p class="muted">No flags waiting.</p></div>`}
+    <h2 class="section">Hidden (${m.hidden.length})</h2>
+    ${hiddenHTML || `<div class="card"><p class="muted">No hidden videos.</p></div>`}`;
+}
+function flagForm(v) {
+  return `<form data-form="flagVideo" data-id="${esc(v.id)}" class="dlg-body stack">
+    <h2>Flag this video</h2>
+    <p class="fine">“${esc(v.title)}”. The club administrator will look at it. They see why you flagged it, not who you are. It won't show for you while they look.</p>
+    <fieldset class="stack flag-why"><legend>Why are you flagging it?</legend>
+      ${FLAG_REASONS.map(([k, label], i) => `<label class="row"><input type="radio" name="reason" value="${k}" required> ${esc(label)}</label>`).join("")}
+    </fieldset>
+    <label>Anything else the administrator should know? (optional)<textarea name="note" rows="2" maxlength="200" placeholder="For example, what happens at 1:20"></textarea></label>
+    <p class="err" role="alert"></p>
+    <div class="row end"><button type="button" class="btn ghost" data-action="closeDialog">Cancel</button><button class="btn danger">Flag it</button></div>
+  </form>`;
+}
+const flagIdsOf = (el) => String(el.dataset.flags || "").split(",").filter(Boolean).slice(0, 400);
+async function afterMod(msg) { S.videos = null; S.allVideos = null; await loadModeration().catch(() => null); afterChange(msg); }
+
 const featureActions = {
+  flagVideo: (el) => {
+    const v = S.videos?.find((x) => x.id === el.dataset.id); if (!v || !canFlag()) return;
+    openDialog(flagForm(v));
+  },
+  modReinstate: async (el) => {
+    try { await B.reinstateVideo(el.dataset.id, flagIdsOf(el)); await afterMod("Done. The video is in the Skills library."); } catch (e) { fail(e); }
+  },
+  modRemove: async (el) => {
+    if (!(await confirmBox(`Delete “${el.dataset.title || "this video"}” for good? Its ratings and flags go too. This can't be undone.`, "Yes, delete it"))) return;
+    try { await B.removeVideo(el.dataset.id, flagIdsOf(el)); await afterMod("Video deleted"); } catch (e) { fail(e); }
+  },
+  modClear: async (el) => {
+    try { await B.clearFlags(flagIdsOf(el)); await afterMod("Flags cleared"); } catch (e) { fail(e); }
+  },
+  modAgePreview: async (el) => { if (!B.isPreview) return; B.previewAgeHidden(el.dataset.id); await afterMod(""); },
   // Noticeboard
   boardTopic: (el) => { (S.boardUI ||= {}).topic = el.dataset.topic || ""; render(); },
   newPost: async () => { try { await ensureBoard(); openDialog(postForm()); } catch (e) { fail(e); } },
@@ -4005,8 +4203,8 @@ function savesCount() { const c = document.querySelector(".saves-count"); if (c)
 const featureChanges = {
   setFeature: async (el) => {
     if (!isAdmin() || !FEATURES[el.dataset.key]) return;
-    const next = { noticeboard: featureOn("noticeboard"), matches: featureOn("matches"), ladder: featureOn("ladder"), [el.dataset.key]: el.checked };
-    try { await B.saveFeatures(next); S.features = next; S.board = null; S.matchCache = {}; S.ladderCache = {}; toast(`${FEATURES[el.dataset.key].title} ${el.checked ? "switched on" : "switched off"}`); render(); }
+    const next = { noticeboard: featureOn("noticeboard"), matches: featureOn("matches"), ladder: featureOn("ladder"), socialLinks: featureOn("socialLinks"), [el.dataset.key]: el.checked };
+    try { await B.saveFeatures(next); S.features = next; S.videos = null; S.allVideos = null; S.board = null; S.matchCache = {}; S.ladderCache = {}; toast(`${FEATURES[el.dataset.key].title} ${el.checked ? "switched on" : "switched off"}`); render(); }
     catch (e) { el.checked = !el.checked; fail(e); }
   },
   postTopic: (el) => { const box = el.closest("form")?.querySelector(".new-topic"); if (box) { box.hidden = el.value !== "__new"; if (!box.hidden) box.querySelector("input")?.focus(); } },
@@ -4033,6 +4231,23 @@ const featureChanges = {
 };
 
 const featureForms = {
+  flagVideo: async (f) => {
+    if (!canFlag()) throw new Error("Please sign in to flag a video.");
+    const reason = f.querySelector("[name=reason]:checked")?.value;
+    if (!FLAG_REASONS.some((r) => r[0] === reason)) throw new Error("Please pick why you're flagging it.");
+    const note = f.querySelector("[name=note]").value.replace(/\s+/g, " ").trim().slice(0, 200);
+    if (note) { if (scrubDeep({ note }, knownKidNames()).count) throw new Error("It looks like a child's name is in your note. Please take it out."); }
+    await B.flagVideo(f.dataset.id, reason, note);
+    S.videos = null; S.allVideos = null; if (isAdmin()) await loadModeration().catch(() => null);
+    closeDialog(); toast("Thanks. The video is flagged, and the club administrator will look at it.");
+  },
+  modHide: async (f) => {
+    const days = +f.querySelector("[name=days]").value;
+    if (!Number.isInteger(days) || days < 1 || days > HIDE_MAX_DAYS) throw new Error(`Pick up to ${HIDE_MAX_DAYS} days.`);
+    await B.hideVideo(f.dataset.id, days);
+    S.videos = null; S.allVideos = null; await loadModeration().catch(() => null);
+    toast(`Hidden from everyone for ${days} days`);
+  },
   ladder: async (f) => {
     const teamId = f.dataset.team;
     if (!canEditTeam(teamId)) throw new Error("You can only change your own team's ladder link.");
@@ -4084,6 +4299,7 @@ const featureForms = {
     if (noLink) throw new Error(`Each video needs its link: “${noLink.title}”.`);
     const bad = vids.find((x) => !safeUrl(x.url));
     if (bad) throw new Error(`This link needs to start with https:// — ${bad.url}`);
+    checkOpenLinks(vids.map((x) => x.url));
     const m = cleanMatch({ date, time: v("time"), opponent: v("opponent"), homeAway: v("homeAway"), ground: v("ground"), address: v("address"), round: v("round"), notes: v("notes"), videos: vids.map((x) => ({ title: x.title, url: safeUrl(x.url) })) });
     await ensureTeam(teamId);
     if (scrubDeep({ o: m.opponent, n: m.notes, v: m.videos.map((x) => x.title) }, knownKidNames()).count)

@@ -58,6 +58,13 @@ export function platformOf(url) {
   if (h.includes("tiktok.com")) return "tiktok";
   return "web";
 }
+// Sites where you need an account to watch a video. The club keeps links to these switched off unless the
+// administrator turns them on in Club settings. YouTube, Vimeo and other open sites always work.
+const ACCOUNT_HOSTS = ["facebook.com", "fb.com", "fb.watch", "instagram.com", "instagr.am", "tiktok.com", "threads.net", "threads.com", "x.com", "twitter.com", "snapchat.com", "linkedin.com"];
+export function needsAccount(url) {
+  const h = (() => { try { return new URL(String(url).trim()).hostname.toLowerCase().replace(/\.$/, ""); } catch { return ""; } })();
+  return !!h && ACCOUNT_HOSTS.some((d) => h === d || h.endsWith("." + d));
+}
 export const PLATFORM_LABEL = { youtube: "YouTube", facebook: "Facebook", instagram: "Instagram", tiktok: "TikTok", web: "Web" };
 
 export function youtubeId(url) {

@@ -111,6 +111,11 @@ function sampleData() {
         ] },
       },
     },
+    // A sample flag, so the review list has something in it when you view the preview as the administrator.
+    videoFlags: {
+      "v5_u-parent": { videoId: "v5", by: "u-parent", reason: "broken", note: "The link opens a search page, not one video.", at: { seconds: now - 3600 } },
+    },
+    hiddenVideos: {},
     videos: {
       v1: { title: "Toe taps and sole rolls", url: yt("toe taps sole rolls ball mastery kids"), skill: "ballMastery", level: "beginner", description: "Two minutes a day. Stay on the balls of your feet.", good: 9, ok: 2, notUseful: 0 },
       v2: { title: "Ball mastery: 20 touches challenge", url: yt("ball mastery 20 touches challenge"), skill: "ballMastery", level: "all", description: "Combine inside, outside and sole touches.", good: 5, ok: 3, notUseful: 1 },
@@ -293,6 +298,42 @@ export async function saveVideo(id, data) {
   else db.videos["v" + nextId++] = { ...clone(data), good: 0, ok: 0, notUseful: 0 };
 }
 export async function deleteVideo(id) { delete db.videos[id]; }
+// Flagged videos: kept in this tab only, like everything else in the preview.
+export async function flagVideo(videoId, reason, note = "") {
+  if (!db.videos[videoId]) throw new Error("This video isn't in the Skills library any more.");
+  (db.videoFlags ||= {})[`${videoId}_${current}`] = { videoId, by: current, reason, note: String(note).slice(0, 200), at: { seconds: Math.floor(Date.now() / 1000) } };
+}
+export const listMyFlags = async () => delay(Object.values(db.videoFlags || {}).filter((f) => f.by === current).map((f) => f.videoId));
+const previewAdmin = () => { if (db.users[current]?.role !== "admin") throw new Error("Only the club administrator can do this."); };
+export async function listFlags() {
+  previewAdmin();
+  return delay(Object.entries(db.videoFlags || {}).map(([id, f]) => ({ id, videoId: f.videoId, reason: f.reason, note: f.note, at: clone(f.at) })));
+}
+export async function listHiddenVideos() {
+  previewAdmin();
+  return delay(Object.entries(db.hiddenVideos || {}).map(([id, v]) => ({ id, ...clone(v) })));
+}
+export async function hideVideo(id, days) {
+  previewAdmin();
+  const v = db.videos[id]; if (!v) throw new Error("This video isn't in the Skills library any more.");
+  const d = Math.min(30, Math.max(1, Math.round(days))), t = Math.floor(Date.now() / 1000);
+  (db.hiddenVideos ||= {})[id] = { ...clone(v), hiddenAt: { seconds: t }, hiddenUntil: { seconds: t + d * 86400 - 60 } };
+  delete db.videos[id];
+}
+export async function reinstateVideo(id, flagIds = []) {
+  previewAdmin();
+  const h = db.hiddenVideos?.[id];
+  if (h) { const { hiddenAt, hiddenUntil, ...v } = h; db.videos[id] = v; delete db.hiddenVideos[id]; }
+  for (const f of flagIds) delete db.videoFlags?.[f];
+}
+export async function removeVideo(id, flagIds = []) {
+  previewAdmin();
+  delete db.videos[id]; delete db.hiddenVideos?.[id];
+  for (const f of flagIds) delete db.videoFlags?.[f];
+}
+export async function clearFlags(flagIds = []) { previewAdmin(); for (const f of flagIds) delete db.videoFlags?.[f]; }
+// For trying the review list: pretend the 30 days are up for a hidden video.
+export function previewAgeHidden(id) { const h = db.hiddenVideos?.[id]; if (h) h.hiddenUntil = { seconds: Math.floor(Date.now() / 1000) - 3600 }; }
 export const getMyRatings = async () => delay(clone(db.myRatings[current] || {}));
 export async function rateVideo(videoId, newValue, oldValue) {
   const v = db.videos[videoId];
@@ -313,8 +354,8 @@ export async function deleteLibraryItem(id) { delete db.library[id]; }
 
 // ---------- optional features (the administrator switches them on in Club settings) ----------
 const bool = (v) => v === true;
-export const getFeatures = async () => delay({ noticeboard: bool(db.features?.noticeboard), matches: bool(db.features?.matches), ladder: db.features?.ladder !== false });
-export async function saveFeatures({ noticeboard, matches, ladder }) { db.features = { noticeboard: !!noticeboard, matches: !!matches, ladder: ladder !== false }; }
+export const getFeatures = async () => delay({ noticeboard: bool(db.features?.noticeboard), matches: bool(db.features?.matches), ladder: db.features?.ladder !== false, socialLinks: bool(db.features?.socialLinks) });
+export async function saveFeatures({ noticeboard, matches, ladder, socialLinks }) { db.features = { noticeboard: !!noticeboard, matches: !!matches, ladder: ladder !== false, socialLinks: !!socialLinks }; }
 // ---------- a team's ladder links, one for each year (club members read; the team's coaches and the administrator change them) ----------
 export const listLadders = async (teamId) => delay(Object.entries((db.ladders ||= {})[teamId] || {}).map(([year, l]) => ({ year: +year, ...clone(l) })));
 export async function saveLadder(teamId, year, data) { ((db.ladders ||= {})[teamId] ||= {})[year] = clone(data); }

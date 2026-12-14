@@ -184,7 +184,7 @@ function handlesSVG(p) {
 // players: [{key, abbr, xy, zone?:[x1,y1,x2,y2]}]; ball/target: [x,y] or null
 // grid: squares across (3 or 4) to draw the ball grid; cell: the square the ball is in.
 // handles: draw corner handles on the selected player's area (coach editing).
-export function pitchSVG({ id, players, ball, target, half = "full", editable = false, tap = false, selected = null, showZones = true, grid = 0, cell = null, done = [], handles = false, ballDrag = false, kids = false, label = "Pitch diagram" }) {
+export function pitchSVG({ id, players, ball, target, half = "full", editable = false, tap = false, selected = null, showZones = true, grid = 0, cell = null, done = [], handles = false, ballDrag = false, kids = false, label = "Pitch diagram", dim = [] }) {
   const vb = half === "top" ? "-1 -4 70 58" : half === "bottom" ? "-1 51 70 58" : "-1 -4 70 113";
   const stripes = Array.from({ length: 10 }, (_, i) => `<rect x="1" y="${1 + i * 10.3}" width="66" height="10.3" class="${i % 2 ? "s2" : "s1"}"/>`).join("");
   const lines = `<rect x="1" y="1" width="66" height="103" class="ln"/>
@@ -206,7 +206,7 @@ export function pitchSVG({ id, players, ball, target, half = "full", editable = 
   const zones = showZones ? players.filter((p) => p.zone).map((p) => zoneSVG(p, selected)).join("") : "";
   const sel = handles && selected ? players.find((p) => p.key === selected && p.zone) : null;
   const ppl = players.map((p) =>
-    `<g class="pl${p.key === "gk" ? " gk" : ""}${p.key === selected ? " on" : ""}" data-key="${esc(p.key)}" ${editable ? `data-drag="${esc(p.key)}"` : tap ? `data-action="pickRole" role="button" aria-label="${esc(p.name || p.abbr)}"` : ""} style="transform:translate(${X(p.xy[0])}px,${Y(p.xy[1])}px)">
+    `<g class="pl${p.key === "gk" ? " gk" : ""}${p.key === selected ? " on" : ""}${dim.includes(p.key) ? " dim" : ""}" data-key="${esc(p.key)}" ${editable ? `data-drag="${esc(p.key)}"` : tap ? `data-action="pickRole" role="button" aria-label="${esc(p.name || p.abbr)}"` : ""} style="transform:translate(${X(p.xy[0])}px,${Y(p.xy[1])}px)">
       <circle r="3.2"/><text y="1.1">${esc(p.abbr)}</text>${p.kid || kids ? `<text class="kid" y="5.9">${esc(p.kid || "")}</text>` : ""}</g>`).join("");
   const arrow = ball && target ? `<line class="pass" x1="${X(ball[0])}" y1="${Y(ball[1])}" x2="${X(target[0])}" y2="${Y(target[1])}" marker-end="url(#ah-${esc(id)})"/>` : "";
   const tgt = target && editable ? `<g class="tgt" data-drag="target" style="transform:translate(${X(target[0])}px,${Y(target[1])}px)"><circle r="2.4"/></g>` : "";

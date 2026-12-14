@@ -291,6 +291,65 @@ export async function deleteVideo(id) {
   b.delete(F.doc(db, "videoStats", id));
   await b.commit();
 }
+// ---------- flagged videos (14 Dec 2026) ----------
+// Anyone signed in can flag a Skills video. A flag is kept as videoFlags/{videoId}_{uid}: it says which video and why,
+// never the person's name. Only the administrator reads all flags; each person can read their own.
+// Hiding a video moves it to hiddenVideos (administrator only) for up to 30 days; nobody else sees it there.
+const FLAG_REASONS = ["children", "notSoccer", "broken", "other"];
+const cleanFlag = (f) => ({ id: f.id, videoId: String(f.videoId || ""), reason: FLAG_REASONS.includes(f.reason) ? f.reason : "other",
+  note: String(f.note || "").slice(0, 200), at: { seconds: f.at?.seconds || 0 } });
+export async function flagVideo(videoId, reason, note = "") {
+  const uid = me().uid;
+  await F.setDoc(F.doc(db, "videoFlags", `${videoId}_${uid}`), { videoId, by: uid, reason, note: String(note).slice(0, 200), at: F.serverTimestamp() });
+}
+export async function listMyFlags() {
+  const snap = await F.getDocs(F.query(F.collection(db, "videoFlags"), F.where("by", "==", me().uid)));
+  return toList(snap).map((f) => String(f.videoId || ""));
+}
+export const listFlags = async () => toList(await F.getDocs(F.collection(db, "videoFlags"))).map(cleanFlag);
+export async function listHiddenVideos() {
+  return toList(await F.getDocs(F.collection(db, "hiddenVideos"))).map((v) => ({
+    id: v.id, title: String(v.title || ""), url: httpsOnly(v.url), skill: String(v.skill || ""), level: String(v.level || ""),
+    description: String(v.description || ""), hiddenAt: { seconds: v.hiddenAt?.seconds || 0 }, hiddenUntil: { seconds: v.hiddenUntil?.seconds || 0 },
+  }));
+}
+// Hide a video from everyone for `days` days (1 to 30). Its ratings are kept for when it comes back.
+export async function hideVideo(id, days) {
+  const s = await F.getDoc(F.doc(db, "videos", id));
+  if (!s.exists()) throw new Error("This video isn't in the Skills library any more.");
+  const v = s.data(), d = Math.min(30, Math.max(1, Math.round(days)));
+  const b = F.writeBatch(db);
+  b.set(F.doc(db, "hiddenVideos", id), { title: v.title, url: v.url, skill: v.skill, level: v.level, description: v.description || "", createdAt: v.createdAt,
+    hiddenAt: F.serverTimestamp(), hiddenUntil: F.Timestamp.fromMillis(Date.now() + d * 86400000 - 60000) });
+  b.delete(F.doc(db, "videos", id));
+  await b.commit();
+}
+// Put a video back for everyone and clear its flags.
+export async function reinstateVideo(id, flagIds = []) {
+  const b = F.writeBatch(db);
+  const h = await F.getDoc(F.doc(db, "hiddenVideos", id));
+  if (h.exists()) {
+    const v = h.data();
+    b.set(F.doc(db, "videos", id), { title: v.title, url: v.url, skill: v.skill, level: v.level, description: v.description || "", createdAt: v.createdAt });
+    b.delete(F.doc(db, "hiddenVideos", id));
+  }
+  for (const f of flagIds) b.delete(F.doc(db, "videoFlags", f));
+  await b.commit();
+}
+// Delete a video for good, wherever it is, with its ratings and flags.
+export async function removeVideo(id, flagIds = []) {
+  const b = F.writeBatch(db);
+  b.delete(F.doc(db, "videos", id));
+  b.delete(F.doc(db, "hiddenVideos", id));
+  b.delete(F.doc(db, "videoStats", id));
+  for (const f of flagIds) b.delete(F.doc(db, "videoFlags", f));
+  await b.commit();
+}
+export async function clearFlags(flagIds = []) {
+  const b = F.writeBatch(db);
+  for (const f of flagIds) b.delete(F.doc(db, "videoFlags", f));
+  await b.commit();
+}
 export async function getMyRatings() {
   const s = await F.getDoc(F.doc(db, "myRatings", me().uid));
   const d = s.exists() ? s.data() : {};
@@ -333,10 +392,11 @@ export async function getFeatures() {
   const s = await F.getDoc(F.doc(db, "config", "features")).catch(() => null);
   const d = s?.exists() ? s.data() : {};
   // The ladder starts on: only an explicit "off" hides it.
-  return { noticeboard: d.noticeboard === true, matches: d.matches === true, ladder: d.ladder !== false };
+  // Links to sites that need an account (Facebook, Instagram and the like) start off.
+  return { noticeboard: d.noticeboard === true, matches: d.matches === true, ladder: d.ladder !== false, socialLinks: d.socialLinks === true };
 }
-export const saveFeatures = ({ noticeboard, matches, ladder }) =>
-  F.setDoc(F.doc(db, "config", "features"), { noticeboard: !!noticeboard, matches: !!matches, ladder: ladder !== false, updatedAt: F.serverTimestamp() });
+export const saveFeatures = ({ noticeboard, matches, ladder, socialLinks }) =>
+  F.setDoc(F.doc(db, "config", "features"), { noticeboard: !!noticeboard, matches: !!matches, ladder: ladder !== false, socialLinks: !!socialLinks, updatedAt: F.serverTimestamp() });
 
 // ---------- a team's ladder links, one document for each year ----------
 export async function listLadders(teamId) {
