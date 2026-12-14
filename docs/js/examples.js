@@ -56,12 +56,12 @@ function momentsFor(level, format, positions, videos, used) {
   const T = MOMENT_TEXT[level] || MOMENT_TEXT.beginner;
   const notes = (set) => Object.fromEntries(positions.map((p) => [p.key, set[kindOf(p)]]));
   const list = [
-    { name: "Our goal kick", cell: cellKey(0, mid), notes: notes(T.ourGK), videos: pick(videos, "passing", level, 1, used) },
+    { name: "Our goal kick", cell: cellKey(0, mid), notes: notes(T.ourGK), videos: [] },
     { name: "Their goal kick", cell: cellKey(n - 1, mid), notes: notes(T.theirGK), videos: [] },
-    { name: "General play", cell: cellKey(1, 1), notes: notes(T.general), videos: pick(videos, "formation", level, 1, used) },
+    { name: "General play", cell: cellKey(1, 1), notes: notes(T.general), videos: [] },
   ];
-  if (T.left) list.push({ name: "Attacking down the left", cell: cellKey(n - 2, 0), notes: notes(T.left), videos: pick(videos, "patterns", level, 1, used) });
-  if (T.press) list.push({ name: "Pressing high", cell: cellKey(n - 1, 0), notes: notes(T.press), videos: pick(videos, "defending", level, 1, used) });
+  if (T.left) list.push({ name: "Attacking down the left", cell: cellKey(n - 2, 0), notes: notes(T.left), videos: [] });
+  if (T.press) list.push({ name: "Pressing high", cell: cellKey(n - 1, 0), notes: notes(T.press), videos: [] });
   return list;
 }
 
@@ -89,7 +89,7 @@ function planFor(def, year, videos) {
   plan.message = `${plan.message} This is an example team: every name and player here is made up.`;
   plan.formations = plan.formations.slice(0, 2).map((f, i) => {
     const positions = positionsFor(parseFormation(f.formation, plan.format));
-    return { ...f, moments: momentsFor(def.level, plan.format, positions, videos, used), videos: i === 0 ? pick(videos, "formation", def.level, 2, used) : [] };
+    return { ...f, moments: momentsFor(def.level, plan.format, positions, videos, used), videos: [] }; // no example videos in How we line up
   });
   plan.setPlays = plan.setPlays.map((sp, i) => ({ ...sp, id: `${def.id}-sp${i + 1}` }));
   const sv = {};
@@ -98,7 +98,6 @@ function planFor(def, year, videos) {
   if (Object.keys(sv).length) plan.sectionVideos = sv;
   plan.videos = [...pick(videos, "mindset", def.level, 1, used), ...pick(videos, "fun", def.level, 1, used), ...pick(videos, "patterns", def.level, 1, used)];
   if (!plan.videos.length) plan.videos = pick(videos, null, def.level, 2, used); // a small library: the best rated of any skill
-  if (!plan.formations[0].videos.length) plan.formations[0].videos = pick(videos, null, def.level, 1, used);
   plan.months = MONTHS[def.level].map(([focus, notes], i) => ({ month: `${year}-${String(i + 3).padStart(2, "0")}`, focus, notes }));
   return plan;
 }

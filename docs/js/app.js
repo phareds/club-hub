@@ -409,7 +409,7 @@ function seasonNotice() {
   const mine = S.profile.role === "coach" ? myTeamIds() : [t.id];
   const copies = mine.flatMap(copiesOf).filter((c) => !mine.includes(c.id));
   if (copies.length) return copies.map((c) => `<div class="notice"><strong>${esc(teamName(c.id))} is set up for next season.</strong>
-    <span class="row"><a class="btn small ghost" href="#team-${esc(c.id)}">Have a look</a><button class="btn small" data-action="moveToTeam" data-id="${esc(c.id)}" data-from="${esc(c.copiedFrom)}" data-name="${esc(teamName(c.id))}">Move to this team</button></span></div>`).join("");
+    <span class="row"><a class="btn small ghost" href="#plan-${esc(c.id)}">Have a look</a><button class="btn small" data-action="moveToTeam" data-id="${esc(c.id)}" data-from="${esc(c.copiedFrom)}" data-name="${esc(teamName(c.id))}">Move to this team</button></span></div>`).join("");
   if (t.retired) return `<div class="notice"><strong>${esc(teamName(t.id))} has finished for the year.</strong>${S.profile.role === "parent" ? `<a class="btn small" href="#me">Choose this season's team</a>` : `<span>Ask the club administrator to put you on this season's team.</span>`}</div>`;
   return "";
 }
@@ -500,7 +500,6 @@ async function viewTeam(teamId) {
     ${current ? weekCard(teamId, current, { highlight: true, related: related(current) }) : `<div class="card"><p class="muted">No weekly focus posted yet.${editor ? " Tap “Add a week” to post the first one." : ""}</p></div>`}
     ${nextMatch}
     ${upcoming.length ? `<h2 class="section">Coming up</h2>${upcoming.map((w) => weekCard(teamId, w)).join("")}` : ""}
-    ${thisMonthHTML(teamId, plan)}
     <h2 class="section">Team Foundations</h2>
     ${planSummary(teamId, plan)}
     ${atHomeSummary(teamId)}
@@ -558,7 +557,7 @@ function viewCoach() {
   return `${banner({ photo: PHOTOS.admin, eyebrow: esc(cfg.CLUB_NAME), title: "Coaches' corner", sub: "Tools to get your team set up and plan your sessions." })}
     <div class="coach-grid">
       ${boardOn() ? tile("#notices", "Coaches' noticeboard", "Ask the club's other coaches for help, share what worked at training and see club news. Only coaches can see it.", "Open the noticeboard") : ""}
-      ${home ? tile(`#guide-${esc(home.id)}`, "Getting started guide", "New to the Club Hub? Four steps: your Team Foundations, your month-by-month plan, your weekly training and Train at home. Skip any step and come back to it any time.", "Open the guide") : ""}
+      ${home ? tile(`#guide-${esc(home.id)}`, "Getting started guide", "New to the Club Hub? Three steps: your Team Foundations, your weekly training and Train at home. Skip any step and come back to it any time.", "Open the guide") : ""}
       ${EX ? "" : tile("#library", "Drills and session plans", "See the drills and session plans our coaches have shared, use them in your weeks, and add your own.", "Open drills and plans")}
       ${EX ? "" : tile("#start", "Quick start", "Pick your age group and level, then how many weeks to plan and the skill for each training session. Come back to add more weeks.", "Get started")}
       ${EX ? "" : tile(esc(examplesHref()), "Example teams", "A full U8 (7v7), U10 (9v9) and U14 (11v11) team: Team Foundations, weekly training and Train at home. See them as a coach or as a parent.", "See the example teams")}
@@ -748,7 +747,7 @@ function viewTeams() {
   const tile = (t) => {
     const c = coachesOf(t.id).map((x) => esc(x.name)).join(", ");
     const mine = t.id === S.profile.teamId || myTeamIds().includes(t.id);
-    return `<a class="card team-tile ${mine ? "mine" : ""} ${t.retired ? "retired" : ""}" href="#team-${esc(t.id)}">${mine ? `<span class="tag">Your team</span>` : ""}<strong>${esc(t.name)}</strong><span class="muted">${c || "No coach listed"}</span></a>`;
+    return `<a class="card team-tile ${mine ? "mine" : ""} ${t.retired ? "retired" : ""}" href="#plan-${esc(t.id)}">${mine ? `<span class="tag">Your team</span>` : ""}<strong>${esc(t.name)}</strong><span class="muted">${c || "No coach listed"}</span></a>`;
   };
   const open = S.teams.filter((t) => !t.retired).length;
   return banner({ photo: PHOTOS.teams, eyebrow: esc(cfg.CLUB_NAME), title: "Our teams", sub: `${open} team${open === 1 ? "" : "s"} this season and earlier`, small: true }) +
@@ -1386,7 +1385,7 @@ async function viewAdmin() {
       <p class="fine">Retire a team when its season is over. It stays readable, but it's hidden from team lists and new families and coaches can't join it. Coaches can copy their team into a new season from their team page.</p>
       ${yearChips("admin")}
       ${years.map((y) => `<h3>${esc(y)}</h3><ul class="admin-list">${shown.filter((t) => t.year === y).sort((a, b) => (!!a.retired - !!b.retired) || byName(a, b)).map((t) =>
-        `<li class="${t.retired ? "retired" : ""}"><span><a href="#team-${esc(t.id)}"><strong>${esc(t.name)}</strong></a>${t.retired ? ` <span class="chip">retired</span>` : ""}<br><span class="muted">${coachesOf(t.id).map((c) => esc(c.name)).join(", ") || "no coach"} · ${parentsIn(t.id)} parent${parentsIn(t.id) === 1 ? "" : "s"}</span></span>
+        `<li class="${t.retired ? "retired" : ""}"><span><a href="#plan-${esc(t.id)}"><strong>${esc(t.name)}</strong></a>${t.retired ? ` <span class="chip">retired</span>` : ""}<br><span class="muted">${coachesOf(t.id).map((c) => esc(c.name)).join(", ") || "no coach"} · ${parentsIn(t.id)} parent${parentsIn(t.id) === 1 ? "" : "s"}</span></span>
         <span class="row">${t.retired
           ? `<button class="btn small ghost" data-action="retireTeam" data-id="${esc(t.id)}" data-name="${esc(teamName(t.id))}" data-on="0">Bring back</button>`
           : `<button class="btn small ghost" data-action="retireTeam" data-id="${esc(t.id)}" data-name="${esc(teamName(t.id))}" data-on="1">Retire</button>`}
@@ -1461,7 +1460,7 @@ function myTeamsCard() {
   const askable = S.teams.some((t) => !t.retired && !ids.includes(t.id) && !pend.includes(t.id));
   return `<div class="card"><h2>Teams I coach</h2>
     <p class="fine">A coach can be on more than one team, and each team can have up to ${MAX_COACHES} coaches. Your home team shows first when you open the site.</p>
-    <ul class="admin-list my-teams">${ids.map((id) => `<li><span><a href="#team-${esc(id)}"><strong>${esc(teamName(id))}</strong></a>${id === home ? ` <span class="chip">home</span>` : ""}<br><span class="muted">${coachCount(id)}/${MAX_COACHES} coaches</span></span>
+    <ul class="admin-list my-teams">${ids.map((id) => `<li><span><a href="#plan-${esc(id)}"><strong>${esc(teamName(id))}</strong></a>${id === home ? ` <span class="chip">home</span>` : ""}<br><span class="muted">${coachCount(id)}/${MAX_COACHES} coaches</span></span>
       <span class="row">${id !== home ? `<button class="btn small ghost" data-action="setHome" data-id="${esc(id)}">Make home</button>` : ""}${ids.length > 1 ? `<button class="btn small ghost danger-text" data-action="leaveTeam" data-id="${esc(id)}" data-name="${esc(teamName(id))}">Stop coaching</button>` : ""}</span></li>`).join("")}</ul>
     ${pend.length ? `<h3>Waiting for the administrator</h3><ul class="admin-list">${pend.map((id) => `<li><span>${esc(teamName(id))}</span><button class="btn small ghost" data-action="cancelTeamAsk" data-id="${esc(id)}">Cancel</button></li>`).join("")}</ul>` : ""}
     ${askable && pend.length < 5 ? `<h3>Coach another team</h3><form data-form="askTeam" class="row wrap"><select name="teamId" required><option value="">Choose a team…</option>${coachTeamOptions([...ids, ...pend])}</select><button class="btn">Ask to join</button></form>
@@ -1751,8 +1750,8 @@ function teamHead(t, tab, actions = "") {
   const coaches = coachesOf(t.id);
   const mine = S.profile.teamId === t.id;
   const tabs = `<nav class="tabs" aria-label="Team pages">
-      <a href="#team-${esc(t.id)}" class="${tab === "week" ? "on" : ""}">Weekly focus</a>
       <a href="#plan-${esc(t.id)}" class="${tab === "plan" ? "on" : ""}">Team Foundations</a>
+      <a href="#team-${esc(t.id)}" class="${tab === "week" ? "on" : ""}">Weekly focus</a>
       ${canSeeLineup(t.id) ? `<a href="#athome-${esc(t.id)}" class="${tab === "home" ? "on" : ""}">Train at home</a>` : ""}
       ${matchesOn() ? `<a href="#matches-${esc(t.id)}" class="${tab === "matches" ? "on" : ""}">Matches</a>` : ""}
       ${ladderOn() ? `<a href="#ladder-${esc(t.id)}" class="${tab === "ladder" ? "on" : ""}">Ladder</a>` : ""}
@@ -1799,7 +1798,7 @@ async function viewPlan(teamId) {
     p.parentTips ? `<h3>How parents can help</h3><p>${escLines(p.parentTips)}</p>` : "",
   ].join("");
   const outline = p.outline ? `<h2 class="section">The season, week by week</h2><article class="card plan season-outline"><p>${escLines(p.outline)}</p></article>` : "";
-  const months = filledMonths(p).length ? `<h2 class="section" id="months">The season, month by month</h2><div class="months">${filledMonths(p).map(monthCard).join("")}</div>` : "";
+  // The month-by-month plan was removed from the site (Dec 2026). Any months a coach already saved stay in the database, unseen.
 
   const others = [...new Set(p.setPlays.filter((sp) => !GROUPED_TYPES.includes(sp.type)).map((sp) => sp.type))];
   const groups = SET_PIECE_GROUPS.map((g) => {
@@ -1813,7 +1812,7 @@ async function viewPlan(teamId) {
   const useIt = p.template && isCoach() && editableTeams().some((x) => x.id !== teamId)
     ? `<div class="card template-note row between wrap"><span><span class="badge lib-plan">Template</span> Shared as a Team Foundations template for ${esc(t.year)}.</span><button class="btn small" data-action="useTemplate" data-from="${esc(teamId)}">Use as a starting point</button></div>` : "";
   return `${head}${useIt}
-    ${general ? `<article class="card plan">${general}</article>` : ""}${months}${outline}
+    ${general ? `<article class="card plan">${general}</article>` : ""}${outline}
     ${p.formations.length ? `<div id="lineup-wrap">${lineupHTML(p)}</div>` : ""}${plays}${videos}
 `;
 }
@@ -1883,14 +1882,16 @@ function lineupHTML(p) {
       <p class="formation"><span class="chip">${esc(p.format)}</span> <strong>${esc(f.formation)}</strong> <span class="muted">(${esc(formationWords(f.formation))})</span></p>
       ${p.formations.length === 1 && f.name.trim() ? `<p><strong>${esc(f.name)}</strong></p>` : ""}
       ${f.notes ? `<p>${escLines(f.notes)}</p>` : ""}
-      ${f.videos?.length ? `<div class="sec-videos">${linkList(f.videos)}</div>` : ""}
       ${mTabs}
       <p class="fine">${moments.length ? "Pick a ball position above, or tap any square, to see where everyone goes and what each player does." : "Tap a square to move the ball there and see where everyone goes."} Tap a player to see the area they cover. We attack up the screen.</p>
-      ${roleFilterHTML(all, ui.teamId, "view")}
-      <div class="pitch-wrap">${pitchSVG({ id: "view", players, ball: ballSpot(n, rc[0], rc[1]), tap: true, selected: ui.role, grid: n, cell: ui.cell, ballDrag: true, label: "Team shape", dim: all.filter((x) => !positions.includes(x)).map((x) => x.key) })}</div>
+      <div class="pitch-side">
+        <div class="pitch-wrap">${pitchSVG({ id: "view", players, ball: ballSpot(n, rc[0], rc[1]), tap: true, selected: ui.role, grid: n, cell: ui.cell, ballDrag: true, label: "Team shape", dim: all.filter((x) => !positions.includes(x)).map((x) => x.key) })}</div>
+        ${roleFilterHTML(all, ui.teamId, "view")}
+      </div>
       <div class="phase-note" id="phase-note">${cellNoteHTML(f, n, ui.cell, m, positions)}</div>
       <div class="role-chips">${positions.map((x) => `<button type="button" class="role-chip ${x.key === ui.role ? "on" : ""}" data-action="pickRole" data-key="${esc(x.key)}"><b>${esc(x.abbr)}</b> ${esc(x.name)}${x.kid ? ` ${kidTag(x)}` : ""}</button>`).join("")}</div>
       <div id="role-detail" class="role-detail" ${sel ? "" : "hidden"}>${sel ? roleDetailHTML(f, sel, m) : ""}</div>
+      <div id="lineup-videos">${lineupVideosHTML(f, m)}</div>
     </article>
     <details class="card roles-all"><summary>${positions.length < all.length ? "Read these roles" : "Read every role"}</summary>
       ${positions.map((x) => `<div class="role-row"><h4><span class="abbr">${esc(x.abbr)}</span> ${esc(x.name)}${x.kid ? ` ${kidTag(x)}` : ""}</h4>${f.roles[x.key]?.text ? `<p>${escLines(f.roles[x.key].text)}</p>` : `<p class="muted">Not written yet.</p>`}</div>`).join("")}
@@ -1918,18 +1919,35 @@ function shownRoles(all, teamId) {
   const picked = rolePicks(teamId).filter((a) => all.some((x) => x.abbr === a));
   return picked.length ? all.filter((x) => picked.includes(x.abbr)) : all;
 }
-// Its own panel, so it doesn't look like the position buttons: a title, tick boxes, and a Clear button beside them.
+// Its own panel beside the pitch: a vertical list of rounded tick boxes, coloured by where the position plays
+// (keeper, defence, midfield, attack), with Clear filter under the list. On a phone it sits above the pitch.
+const RF_COLOURS = { gk: "#e0a21b", back: "#5b6ee1", mid: "#22b39a", mid2: "#a77bf0", front: "#ec5f5f" };
+function rfColour(key, lines) {
+  if (key === "gk") return RF_COLOURS.gk;
+  const li = +(/^l(\d+)/.exec(key) || [])[1];
+  if (!Number.isInteger(li) || lines < 1) return RF_COLOURS.mid;
+  if (li === 0) return RF_COLOURS.back;
+  if (li === lines - 1) return RF_COLOURS.front;
+  return li % 2 ? RF_COLOURS.mid : RF_COLOURS.mid2;
+}
 function roleFilterHTML(all, teamId, where = "view") {
   const abbrs = [...new Set(all.map((x) => x.abbr))], picked = rolePicks(teamId).filter((a) => abbrs.includes(a));
   const shown = picked.length ? all.filter((x) => picked.includes(x.abbr)).length : all.length;
-  const btn = (a) => `<button type="button" class="rf-chip ${picked.includes(a) ? "on" : ""}" data-action="roleFilter" data-where="${where}" data-team="${esc(teamId)}" data-abbr="${esc(a)}" aria-pressed="${picked.includes(a)}"><span class="rf-box" aria-hidden="true">${picked.includes(a) ? "✓" : ""}</span>${esc(a)}</button>`;
+  const lines = 1 + Math.max(-1, ...all.map((x) => +(/^l(\d+)/.exec(x.key) || [, -1])[1]));
+  const item = (a) => {
+    const of = all.filter((x) => x.abbr === a), on = picked.includes(a);
+    const name = of[0]?.name || "";
+    return `<button type="button" class="rf-chip ${on ? "on" : ""}" style="--rf:${rfColour(of[0]?.key || "", lines)}" data-action="roleFilter" data-where="${where}" data-team="${esc(teamId)}" data-abbr="${esc(a)}" aria-pressed="${on}" title="${esc(name)}">`
+      + `<span class="rf-box" aria-hidden="true"><svg viewBox="0 0 16 16"><path d="M3.5 8.5l3 3 6-7"/></svg></span>`
+      + `<span class="rf-abbr">${esc(a)}</span><span class="rf-name">${esc(name)}${of.length > 1 ? ` ×${of.length}` : ""}</span></button>`;
+  };
   return `<section class="role-filter${picked.length ? " active" : ""}" aria-label="Filter positions">
     <div class="rf-head">
       <span class="rf-title"><svg class="rf-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5h18l-7 8v6l-4-2v-4z"/></svg>Filter positions</span>
       <span class="rf-status" aria-live="polite">${picked.length ? `Showing ${esc(picked.join(", "))} (${shown} of ${all.length})` : `Showing all ${all.length}`}</span>
-      <button type="button" class="rf-clear" data-action="roleFilter" data-where="${where}" data-team="${esc(teamId)}" data-abbr="" ${picked.length ? "" : "disabled"}>✕ Clear filter</button>
     </div>
-    <div class="rf-chips" role="group" aria-label="Positions to show">${abbrs.map(btn).join("")}</div>
+    <div class="rf-chips" role="group" aria-label="Positions to show">${abbrs.map(item).join("")}</div>
+    <button type="button" class="rf-clear" data-action="roleFilter" data-where="${where}" data-team="${esc(teamId)}" data-abbr="" ${picked.length ? "" : "disabled"}>✕ Clear filter</button>
     <p class="rf-hint">${picked.length ? "Tap a position again to take it off, or Clear filter to see everyone." : "Tick one or more positions to see only those players and their instructions."}</p>
   </section>`;
 }
@@ -1946,7 +1964,14 @@ function cellNoteHTML(f, n, cell, m = null, positions = []) {
   return `<h4>${m ? `${esc(momentTitle(m, (f.moments || []).indexOf(m)))} <span class="fine">· ${esc(cellLabel(n, cell))}</span>` : esc(cellLabel(n, cell))}</h4>
     ${note ? `<p>${escLines(note)}</p>` : m && said.length ? "" : `<p class="muted">No note for this part of the pitch yet.</p>`}
     ${said.length ? `<ul class="moment-list">${said.map((x) => `<li><span class="abbr">${esc(x.abbr)}</span> <span><strong>${esc(x.name)}</strong>${x.kid ? ` ${kidTag(x)}` : ""}: ${escLines(m.notes[x.key])}</span></li>`).join("")}</ul>` : ""}
-    ${m?.videos?.length ? linkList(m.videos) : ""}`;
+`;
+}
+// The videos for How we line up sit at the bottom of the card, just above "Read every role":
+// the formation's own videos, then the videos for the ball position picked.
+function lineupVideosHTML(f, m = null) {
+  const list = [...(f.videos || []), ...(m?.videos || [])];
+  const shown = list.length ? linkList(list) : "";
+  return shown.trim() ? `<div class="sec-videos lineup-videos"><h4>Videos</h4>${shown}</div>` : "";
 }
 function roleDetailHTML(f, pos, m = null) {
   const text = f.roles[pos.key]?.text, now = m?.notes?.[pos.key];
@@ -1968,6 +1993,7 @@ function showCell(cell, mi) {
   const svg = document.querySelector('svg[data-pitch="view"]');
   if (svg) movePitch(svg, cellPositions(positionsOfForm(p.format, f), f.cells, cell, n), ballSpot(n, rc[0], rc[1]), cell);
   const note = document.getElementById("phase-note"); if (note) note.innerHTML = cellNoteHTML(f, n, cell, m, positions);
+  const vids = document.getElementById("lineup-videos"); if (vids) vids.innerHTML = lineupVideosHTML(f, m);
   document.querySelectorAll('#lineup-wrap .moment-tabs button').forEach((b) => {
     const on = +b.dataset.i === S.planUI.mi;
     b.classList.toggle("on", on); b.setAttribute("aria-selected", String(on));
@@ -2014,7 +2040,6 @@ function templateSummary(plan) {
   if (p.format) bits.push(`${p.format}, ${p.formations.length} formation${p.formations.length === 1 ? "" : "s"}`);
   if (p.setPlays.length) bits.push(`${p.setPlays.length} set piece${p.setPlays.length === 1 ? "" : "s"}`);
   if (p.outline.trim()) bits.push(`a ${p.outline.trim().split("\n").filter((l) => l.trim()).length}-line season outline`);
-  if (filledMonths(p).length) bits.push(`${filledMonths(p).length} month${filledMonths(p).length === 1 ? "" : "s"} planned`);
   if (p.videos.length) bits.push(`${p.videos.length} video${p.videos.length === 1 ? "" : "s"}`);
   return bits.join(", ") || "The welcome, goals and parent tips";
 }
@@ -2067,7 +2092,7 @@ async function copyTemplateInto(fromId, toId) {
   if (!src?.template) { toast("That plan isn't shared as a template any more."); return; }
   const cur = E && E.teamId === toId ? E.plan : normPlan((await ensureTeam(toId)).plan);
   const kids = E && E.teamId === toId ? E.lineup : JSON.parse(JSON.stringify(S.teamCache[toId]?.lineup || [])); // the team's own names stay; templates never carry any
-  const has = [cur.message, cur.goals, cur.parentTips, cur.outline].some((x) => String(x || "").trim()) || cur.setPlays?.length || filledMonths(cur).length;
+  const has = [cur.message, cur.goals, cur.parentTips, cur.outline].some((x) => String(x || "").trim()) || cur.setPlays?.length;
   if (has && !(await confirmBox(`Replace what's in ${to.name}'s Team Foundations editor with the template from ${from.name}? Nothing is saved until you press Save.`, "Use template"))) return;
   const copy = JSON.parse(JSON.stringify(src));
   if (!FORMATS[copy.format]) copy.format = "7v7";
@@ -2123,7 +2148,6 @@ async function viewPlanEdit(teamId) {
       <label>How parents can help<textarea rows="3" maxlength="${TEXT_MAX}" data-bind="parentTips">${esc(p.parentTips)}</textarea></label>
       <label>Season outline, week by week<textarea rows="8" maxlength="${TEXT_MAX}" data-bind="outline" placeholder="Week 1: Ball mastery and passing. Lots of touches and fun games.&#10;Week 2: …">${esc(p.outline)}</textarea></label>
       <p class="fine">The outline gives each week's focus. You plan each training session in the team's weekly posts.</p>
-      ${monthsEditHTML(p)}
       <label class="check share-template"><input type="checkbox" data-change="planTemplate" ${p.template ? "checked" : ""}> <span><strong>Share your Team Foundations as a template for ${esc(t.year)}</strong><br><span class="fine">Other coaches can then use it as a starting point for their own team. Your team's plan stays as it is.</span></span></label>
       ${partSaveHTML("season")}
     </article>
@@ -2245,10 +2269,13 @@ function shapeEdHTML() {
       ${vidsEditHTML(`formations.${E.fi}.moments.${E.mi}.videos`, m.videos, "Videos for this ball position")}
       ${moments.length > 1 ? `<div class="row end"><button type="button" class="btn small ghost danger-text" data-action="momentRemove">Remove this ball position</button></div>` : ""}
     </div>` : "";
-  return `${tabs}${head}${roleFilterHTML(positions, E.teamId, "edit")}<p class="rc-label">Positions</p><div class="role-chips tight" aria-label="Pick a player">${positions.map((x) => `<button type="button" class="role-chip ${x.key === E.role ? "on" : ""}" data-action="edRole" data-key="${esc(x.key)}" title="${esc(x.name)}"><b>${esc(x.abbr)}</b>${kidTag(x)}</button>`).join("")}</div>
+  return `${tabs}${head}<p class="rc-label">Positions</p><div class="role-chips tight" aria-label="Pick a player">${positions.map((x) => `<button type="button" class="role-chip ${x.key === E.role ? "on" : ""}" data-action="edRole" data-key="${esc(x.key)}" title="${esc(x.name)}"><b>${esc(x.abbr)}</b>${kidTag(x)}</button>`).join("")}</div>
     ${sel ? `<div class="rename-pos row wrap"><label>Short label<input maxlength="${ABBR_MAX}" data-bind="formations.${E.fi}.roles.${esc(sel.key)}.abbr" data-pos-label="${esc(sel.key)}" data-auto="${esc(positionsOfForm(p.format, f).find((x) => x.key === sel.key)?.abbr || "")}" value="${esc(f.roles[sel.key]?.abbr || "")}" placeholder="${esc(positionsOfForm(p.format, f).find((x) => x.key === sel.key)?.abbr || "")}" autocomplete="off" spellcheck="false"></label><label class="grow">Position name<input maxlength="40" data-bind="formations.${E.fi}.roles.${esc(sel.key)}.name" data-pos-name="${esc(sel.key)}" data-auto="${esc(positionsOfForm(p.format, f).find((x) => x.key === sel.key)?.name || "")}" value="${esc(f.roles[sel.key]?.name || "")}" placeholder="${esc(positionsOfForm(p.format, f).find((x) => x.key === sel.key)?.name || "")}"></label><label class="grow">Child's name<input maxlength="${KID_MAX}" data-kid="${esc(sel.key)}" value="${esc(sel.kid || "")}" placeholder="Optional, e.g. Johnny" autocomplete="off"></label></div>
       <p class="fine kid-note">Use a first name only. Only this team's coaches and parents can see it. It's never sent to the AI helper and never copied into a template or another team.</p>` : `<p class="fine center">Pick a player to rename their position or add the child who plays there.</p>`}
-    <div class="pitch-wrap">${pitchSVG({ id: "edit-shape", players, ball: ballSpot(n, rc[0], rc[1]), editable: true, selected: E.role, grid: n, cell: E.cell, done, handles: true, kids: true, label: "Team shape editor", dim })}</div>
+    <div class="pitch-side">
+      <div class="pitch-wrap">${pitchSVG({ id: "edit-shape", players, ball: ballSpot(n, rc[0], rc[1]), editable: true, selected: E.role, grid: n, cell: E.cell, done, handles: true, kids: true, label: "Team shape editor", dim })}</div>
+      ${roleFilterHTML(positions, E.teamId, "edit")}
+    </div>
     <p class="cell-now"><strong>${esc(cellLabel(n, E.cell))}</strong> · ${done.length} of ${n * n} squares set up</p>
     <p class="fine center">${sel ? `Drag the round corners of the ${esc(sel.name)}'s yellow box to set the area they cover. Tap them again to stop.` : "Tap a player, or pick one above, to show and change the area they cover."}</p>
     <label>Note for this row (“${esc(rowLabel(n, rc[0]))}”)<textarea rows="2" maxlength="${NOTE_MAX}" data-bind="formations.${E.fi}.rowNotes.${rc[0]}" placeholder="e.g. Stay calm and pass out. Midfielders come short to help.">${esc(f.rowNotes[rc[0]])}</textarea></label>
@@ -2646,8 +2673,6 @@ const GUIDE_KEY = "lusc-guide";
 const GUIDE_STEPS = [
   { key: "season", title: "Your Team Foundations", what: "Start with the big picture: your goals for the season, a welcome note for parents, and how your team lines up. The rest of the plan builds on this.",
     done: (d) => { const p = d.plan ? normPlan(d.plan) : null; return !!p && !!(p.message.trim() || p.goals.trim() || p.outline.trim() || p.format); } },
-  { key: "months", title: "Your season, month by month", what: "Write down what you'll focus on each month of the season. Type it, or talk it through with AI and check what it writes.",
-    done: (d) => !!d.plan && filledMonths(normPlan(d.plan)).length > 0 },
   { key: "weeks", title: "Your weekly training", what: "Plan each week's training sessions. While you plan a session, you can pick from the club's drills and session plans.",
     done: (d) => d.weeks.length > 0 },
   { key: "home", title: "Train at home", what: "Collect videos and links the kids can practise with at home, and say what to look for in each one.",
@@ -2677,7 +2702,7 @@ async function guideNotice(teamId) {
 }
 async function viewGuide(teamId) {
   const teams = editableTeams();
-  const head = (eyebrow) => banner({ photo: PHOTOS.plan, eyebrow, title: "Getting started guide", sub: "Four steps to set up your team. Start any time, skip a step and come back to it whenever you like." });
+  const head = (eyebrow) => banner({ photo: PHOTOS.plan, eyebrow, title: "Getting started guide", sub: "Three steps to set up your team. Start any time, skip a step and come back to it whenever you like." });
   if (!teams.length) return `${head(esc(cfg.CLUB_NAME))}<div class="card"><p class="muted">The guide is for coaches. Once the club administrator puts you on a team, you can follow it here.</p></div>`;
   const t = teams.find((x) => x.id === teamId) || teams.find((x) => x.id === S.profile.teamId) || teams[0];
   const [d] = await Promise.all([ensureTeam(t.id), ensureLibrary().catch(() => null)]);
@@ -3293,7 +3318,7 @@ const forms = {
     const id = await B.copyTeam(from, { name, year, plan: f.elements["plan"].checked, weeks: f.elements["weeks"].checked, moveMe: false });
     if (moveMe) await B.updateProfile(S.user.uid, moveCoachPatch(from, id));
     await refreshBasics(); S.teamCache = {}; closeDialog();
-    location.hash = moveMe ? "#home" : `#team-${id}`;
+    location.hash = moveMe ? "#home" : `#plan-${id}`;
     toast(`${name} (${year}) is ready`);
   },
   addInvite: async (f) => {
