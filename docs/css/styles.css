@@ -989,3 +989,25 @@ svg.pitch g.pl.dim text { opacity: .6; }
 .flag-why { border: 0; padding: 0; margin: 0; }
 .flag-why legend { font-weight: 600; margin-bottom: .3rem; }
 .flag-btn { color: #8a5a00; }
+
+/* ---- Train at home: picking videos from the Skills library ---- */
+.home-adds { gap: 8px; }
+.home-lib { border: 1.5px solid var(--line); border-radius: 12px; padding: 10px; background: #f7f8fa; }
+.home-lib-bar { display: grid; grid-template-columns: 1fr auto; gap: 8px; }
+.home-lib-list { list-style: none; margin: 0; padding: 0; max-height: 340px; overflow: auto; display: flex; flex-direction: column; gap: 6px; }
+.hl-item { display: grid; grid-template-columns: 96px minmax(0, 1fr) auto; gap: 10px; align-items: center; background: #fff; border-radius: 10px; padding: 6px 8px 6px 6px; }
+.hl-item img, .hl-noimg { width: 96px; aspect-ratio: 16/9; object-fit: cover; border-radius: 6px; background: #222; display: block; }
+.hl-noimg { display: grid; place-items: center; color: #fff; font-size: .75rem; }
+.hl-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.hl-title { font-weight: 600; line-height: 1.25; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.hl-none { padding: 6px 2px; }
+.home-lib-status:empty { display: none; }
+.hl-skill { display: block; margin: 0 0 8px; font-size: .92rem; }
+.hl-from { margin: 0 0 8px; }
+.home-row input[readonly] { background: #f4f4f4; color: var(--muted); }
+#home-rows:empty::after { content: "No videos yet. Pick some from the Skills library above."; color: var(--muted); font-size: .95rem; }
+@media (max-width: 560px) {
+  .home-lib-bar { grid-template-columns: 1fr; }
+  .hl-item { grid-template-columns: 72px minmax(0, 1fr) auto; }
+  .hl-item img, .hl-noimg { width: 72px; }
+}
