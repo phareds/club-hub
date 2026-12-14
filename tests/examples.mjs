@@ -62,6 +62,9 @@ want(/Only this team's coaches can edit/.test(t), "editor reachable: " + t.slice
 t = await go("#team-ex-u10", 1000);
 console.log("u10 team:", t.slice(0, 500));
 want(/Week|Training/.test(t), "u10 weeks missing");
+want(document.querySelector('a[href="#ladder-ex-u10"]'), "ladder tab in examples");
+t = await go("#ladder-ex-u10", 900);
+want(/isn't available yet/.test(t) && !document.querySelector('form[data-form="ladder"]'), "example ladder: " + t.slice(0, 200));
 t = await go("#athome-ex-u10", 900);
 console.log("u10 home:", t.slice(0, 300));
 want(/Ball mastery at home/.test(t), "u10 Train at home missing");
