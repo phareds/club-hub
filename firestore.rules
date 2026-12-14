@@ -64,13 +64,14 @@ service cloud.firestore {
       allow delete: if isAdmin();
     }
 
-    // ---------- optional features the administrator switches on or off (the noticeboard and matches start off; the ladder starts on) ----------
+    // ---------- optional features the administrator switches on or off (the noticeboard, matches and links to sites that need an account start off; the ladder starts on) ----------
     match /config/features {
       allow read: if isMember();
       allow create, update: if isAdmin()
-        && request.resource.data.keys().hasOnly(['noticeboard', 'matches', 'ladder', 'updatedAt'])
+        && request.resource.data.keys().hasOnly(['noticeboard', 'matches', 'ladder', 'socialLinks', 'updatedAt'])
         && request.resource.data.noticeboard is bool && request.resource.data.matches is bool
         && request.resource.data.get('ladder', true) is bool
+        && request.resource.data.get('socialLinks', false) is bool
         && request.resource.data.updatedAt == request.time;
       allow delete: if isAdmin();
     }
@@ -302,11 +303,50 @@ service cloud.firestore {
           && shortText(d.get('description', ''), 500);
       }
       allow read: if isMember();
+      function hiddenRef() { return /databases/$(database)/documents/hiddenVideos/$(videoId); }
       allow create: if (isAdmin() || isApprovedCoach()) && validVideo(request.resource.data)
         && request.resource.data.createdAt == request.time;
+      // The administrator puts a hidden video back exactly as it was, in the same step that ends its hiding.
+      allow create: if isAdmin() && validVideo(request.resource.data)
+        && exists(hiddenRef()) && !existsAfter(hiddenRef())
+        && request.resource.data.diff(get(hiddenRef()).data).affectedKeys().hasOnly(['hiddenAt', 'hiddenUntil']);
       allow update: if (isAdmin() || isApprovedCoach()) && validVideo(request.resource.data)
         && request.resource.data.createdAt == resource.data.createdAt;
       allow delete: if isAdmin() || isApprovedCoach();
+    }
+
+    // ---------- flagged videos (14 Dec 2026) ----------
+    // Anyone signed in and approved can flag a Skills video, once. A flag says which video and why, never who:
+    // its id and 'by' are only there so each person can see their own flags. Only the administrator reads them all.
+    match /videoFlags/{flagId} {
+      function validFlag(d) {
+        return d.keys().hasOnly(['videoId', 'by', 'reason', 'note', 'at'])
+          && d.keys().hasAll(['videoId', 'by', 'reason', 'at'])
+          && d.videoId is string && d.by == request.auth.uid
+          && flagId == d.videoId + '_' + request.auth.uid
+          && d.reason in ['children', 'notSoccer', 'broken', 'other']
+          && shortText(d.get('note', ''), 200)
+          && d.at == request.time
+          && exists(/databases/$(database)/documents/videos/$(d.videoId));
+      }
+      allow read: if isAdmin() || (signedIn() && resource.data.by == request.auth.uid);
+      allow create: if isMember() && validFlag(request.resource.data);
+      allow delete: if isAdmin();
+    }
+
+    // Videos the administrator has hidden from everyone, for up to 30 days. Only the administrator sees them.
+    // A video moves here in the same step that takes it out of the Skills library, unchanged.
+    match /hiddenVideos/{videoId} {
+      function videoRef() { return /databases/$(database)/documents/videos/$(videoId); }
+      allow read: if isAdmin();
+      allow create: if isAdmin() && exists(videoRef()) && !existsAfter(videoRef())
+        && request.resource.data.diff(get(videoRef()).data).affectedKeys().hasOnly(['hiddenAt', 'hiddenUntil', 'description'])
+        && shortText(request.resource.data.get('description', ''), 500)
+        && request.resource.data.hiddenAt == request.time
+        && request.resource.data.hiddenUntil is timestamp
+        && request.resource.data.hiddenUntil > request.time
+        && request.resource.data.hiddenUntil <= request.time + duration.value(30, 'd');
+      allow delete: if isAdmin();
     }
 
     // Rating counts for each video. Each person has one vote per video: a count can only change together with
