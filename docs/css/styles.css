@@ -866,6 +866,8 @@ button[aria-pressed="true"], button[aria-pressed="true"]:hover {
 .sec-vids-head { margin: 0; }
 .sec-vids > .btn { justify-self: start; }
 .sec-videos { margin-top: 8px; }
+.lineup-videos { margin-top: 16px; padding-top: 12px; border-top: 1px solid rgba(0,0,0,.08); }
+.lineup-videos h4 { margin: 0 0 6px; }
 
 /* ---------- example teams (?examples) ---------- */
 .examples-bar { background: #0f3b2e; }
@@ -931,22 +933,38 @@ button[aria-pressed="true"], button[aria-pressed="true"]:hover {
 .ladder-empty { border-style: dashed; }
 
 /* Role filter on Team Foundations: show only some roles (14 Dec 2026) */
-.role-filter { margin: 6px 0 14px; padding: 12px 14px; border: 1px solid #c9d6e8; border-radius: 14px; background: #f3f7fc; text-align: left; }
-.role-filter.active { border-color: #2f5fa7; background: #eaf1fb; box-shadow: inset 4px 0 0 #2f5fa7; }
-.rf-head { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; margin-bottom: 8px; }
-.rf-title { display: inline-flex; align-items: center; gap: 6px; font-weight: 700; font-size: .95rem; color: #1f3d6b; }
-.rf-icon { width: 16px; height: 16px; fill: #2f5fa7; }
-.rf-status { font-size: .85rem; color: var(--muted); }
+/* the position filter: beside the pitch on wider screens, above it on a phone */
+.pitch-side { display: grid; grid-template-columns: minmax(0, 420px) 220px; justify-content: center; align-items: start; gap: 18px; margin: 8px 0; }
+.pitch-side .pitch-wrap { margin: 0; max-width: none; }
+.role-filter { padding: 12px 12px 10px; border: 1px solid #dde3ec; border-radius: 14px; background: #fff; text-align: left; position: sticky; top: 12px; }
+.role-filter.active { border-color: #b9c7de; box-shadow: 0 1px 0 rgba(0,0,0,.03), inset 0 3px 0 #2f5fa7; }
+.rf-head { display: grid; gap: 2px; margin-bottom: 8px; }
+.rf-title { display: inline-flex; align-items: center; gap: 6px; font-weight: 700; font-size: .95rem; color: #1f2a3a; }
+.rf-icon { width: 15px; height: 15px; fill: #2f5fa7; }
+.rf-status { font-size: .8rem; color: var(--muted); }
 .role-filter.active .rf-status { color: #1f3d6b; font-weight: 600; }
-.rf-clear { margin-left: auto; border: 1px solid #2f5fa7; background: #fff; color: #2f5fa7; border-radius: 8px; padding: 5px 12px; font: inherit; font-size: .85rem; font-weight: 600; cursor: pointer; min-height: 34px; }
+.rf-chips { display: flex; flex-direction: column; gap: 2px; }
+.rf-chip { --rf: #5b6ee1; display: flex; align-items: center; gap: 10px; width: 100%; border: 0; background: none; color: #2b3442; border-radius: 8px; padding: 6px 6px; font: inherit; font-size: .92rem; text-align: left; cursor: pointer; min-height: 36px; }
+.rf-chip:hover { background: #f3f5f9; }
+.rf-chip:focus-visible { outline: 2px solid var(--rf); outline-offset: 1px; }
+.rf-chip .rf-box { flex: none; display: grid; place-items: center; width: 22px; height: 22px; border: 1.5px solid #c8cfd9; border-radius: 6px; background: #fff; transition: background .15s, border-color .15s; }
+.rf-chip .rf-box svg { width: 14px; height: 14px; fill: none; stroke: #fff; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; opacity: 0; }
+.rf-chip.on .rf-box { background: var(--rf); border-color: var(--rf); }
+.rf-chip.on .rf-box svg { opacity: 1; }
+.rf-chip .rf-abbr { font-weight: 700; min-width: 2.2em; }
+.rf-chip .rf-name { color: var(--muted); font-size: .85rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rf-chip.on .rf-name { color: #2b3442; }
+.rf-clear { display: block; width: 100%; margin-top: 8px; border: 1px solid #2f5fa7; background: #fff; color: #2f5fa7; border-radius: 8px; padding: 6px 12px; font: inherit; font-size: .85rem; font-weight: 600; cursor: pointer; }
 .rf-clear:hover:not([disabled]) { background: #2f5fa7; color: #fff; }
-.rf-clear[disabled] { border-color: #c9d6e8; color: #9aa8bb; cursor: default; }
-.rf-chips { display: flex; flex-wrap: wrap; gap: 6px; }
-.rf-chip { display: inline-flex; align-items: center; gap: 6px; border: 1px solid #b7c6db; background: #fff; color: #1f3d6b; border-radius: 8px; padding: 4px 10px 4px 6px; font: inherit; font-size: .85rem; font-weight: 700; cursor: pointer; min-height: 36px; }
-.rf-chip .rf-box { display: inline-grid; place-items: center; width: 18px; height: 18px; border: 2px solid #8aa0bf; border-radius: 4px; font-size: .75rem; line-height: 1; background: #fff; }
-.rf-chip.on { background: #2f5fa7; border-color: #2f5fa7; color: #fff; }
-.rf-chip.on .rf-box { background: #fff; border-color: #fff; color: #2f5fa7; }
-.rf-hint { margin: 8px 0 0; font-size: .8rem; color: var(--muted); }
+.rf-clear[disabled] { border-color: #dde3ec; color: #9aa8bb; cursor: default; }
+.rf-hint { margin: 8px 0 0; font-size: .78rem; color: var(--muted); }
+@media (max-width: 720px) {
+  .pitch-side { grid-template-columns: minmax(0, 420px); }
+  .pitch-side .role-filter { order: -1; position: static; }
+  .rf-chips { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 2px 6px; }
+  .rf-chip .rf-name { display: none; }
+  .rf-clear { width: auto; display: inline-block; }
+}
 .rc-label { margin: 4px 0 4px; font-size: .8rem; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; color: var(--muted); text-align: center; }
 .rf-edit-note { color: #1f3d6b; }
 svg.pitch g.pl.dim { opacity: .22; }
