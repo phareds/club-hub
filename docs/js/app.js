@@ -1132,9 +1132,9 @@ const micNote = () => (SpeechRec()
   ? `<p class="fine">Your browser turns your voice into text: Chrome does this through Google, and Safari through Apple. Please don't say children's names. Any name the site knows is taken out before the AI sees your words.</p>`
   : `<p class="fine">To speak instead of typing, tap the microphone on your phone's keyboard. Please don't say children's names. Any name the site knows is taken out before the AI sees your words.</p>`);
 
-// The AI helper for part 3 (ball positions) is on hold: Cuong hasn't said yes to it going live yet.
-// It shows in the preview only, never on the live site. To put it live, set HOLD_PART3_AI to false.
-const HOLD_PART3_AI = true;
+// The AI helper for part 3 (ball positions). Live since 14 Dec 2026.
+// Set HOLD_PART3_AI to true to hide it on the live site again (the preview keeps it).
+const HOLD_PART3_AI = false;
 const onLiveSite = () => /(^|\.)github\.io$/i.test(globalThis.location?.hostname || "");
 function aiPanelHTML(id) {
   const P = AI_PANELS[id];
