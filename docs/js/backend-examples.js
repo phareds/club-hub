@@ -57,11 +57,18 @@ export function makeExamples(base) {
     listVideos: (...a) => base.listVideos(...a),
     listLibrary: (...a) => base.listLibrary(...a),
     previewPlaylist: base.previewPlaylist,
+    // The club's own switches decide which optional parts show. The example teams have made-up matches.
+    // Example mode shows the made-up matches whatever the club's switch says. The noticeboard never shows here.
+    getFeatures: async () => ({ noticeboard: false, matches: true, ladder: true }),
+    listLadders: async () => [],
+    async listMatches(teamId) { const d = await ensure(); return clone(d.matches[teamId] || []); },
+    listBoard: async () => [],
   };
   if (base.isPreview) Object.assign(B, { PREVIEW_PEOPLE: base.PREVIEW_PEOPLE, previewSwitch: base.previewSwitch, previewReset: base.previewReset });
   // Every write is refused. None of them reaches the real backend.
   for (const k of ["savePlan", "saveWeek", "saveVideo", "saveLineup", "saveLibraryItem", "saveHome", "saveAiConfig", "removeInvite", "rejectParent",
     "approveParent", "addInvite", "deleteProfile", "changeTeam", "setTeamRetired", "deleteWeek", "deleteVideo", "deleteTeam", "deleteLibraryItem",
-    "deleteHome", "createTeam", "createProfile", "copyTeam", "claimAdmin", "rateVideo", "updateProfile"]) B[k] = readOnly;
+    "deleteHome", "createTeam", "createProfile", "copyTeam", "claimAdmin", "rateVideo", "updateProfile",
+    "saveFeatures", "saveLadder", "deleteLadder", "saveMatch", "deleteMatch", "saveBoardPost", "pinBoardPost", "deleteBoardPost", "addBoardReply", "deleteBoardReply"]) B[k] = readOnly;
   return B;
 }

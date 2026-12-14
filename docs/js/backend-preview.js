@@ -7,6 +7,7 @@ export const isPreview = true;
 
 const yr = new Date().getFullYear();
 const wk = mondayOf(todayStr());
+const now = Math.floor(Date.now() / 1000);
 const yt = (q) => "https://www.youtube.com/results?search_query=" + encodeURIComponent(q);
 
 function sampleData() {
@@ -122,6 +123,24 @@ function sampleData() {
       v9: { title: "Keeper: catching the ball (Facebook sample)", url: "https://www.facebook.com/", skill: "goalkeeping", level: "beginner", description: "Make a W with your hands.", good: 0, ok: 1, notUseful: 1 },
     },
     myRatings: { "u-parent": { v1: "good" } },
+    // Optional features the administrator switches on in Club settings. Both start off.
+    features: { noticeboard: false, matches: false },
+    ladders: { t1: { [yr - 1]: { url: "https://www.playhq.com/", note: "Sample link for last season" } } },
+    board: {
+      b1: { topic: "General", title: "Welcome to the coaches' noticeboard", body: "Ask for help, share what worked at training and post club news here. Only the club's coaches can see it.", pinned: true, createdBy: "u-admin", createdAt: now - 6 * 864e2,
+        replies: { r1: { body: "Great idea. I'll post the drills that worked for my team.", createdBy: "u-coach2", createdAt: now - 5 * 864e2 } } },
+      b2: { topic: "Drills", title: "Any good 1v1 games for U9s?", body: "My team loses the ball as soon as someone runs at them. Looking for fun 1v1 games that don't need much set-up.", pinned: false, createdBy: "u-coach", createdAt: now - 2 * 864e2,
+        replies: { r2: { body: "Try Sharks and minnows from the drills library, then make the square smaller each round.", createdBy: "u-admin", createdAt: now - 864e2 } } },
+      b3: { topic: "Sessions", title: "Wet weather session ideas", body: "If the fields are closed on Thursday, I'll run a 45 minute ball mastery session on the netball courts. Happy to share the plan.", pinned: false, createdBy: "u-coach2", createdAt: now - 3600, replies: {} },
+    },
+    matches: {
+      t1: {
+        m1: { date: addDays(wk, -9), time: "09:00", opponent: "Northcote City U10", homeAway: "home", ground: "La Trobe University Sports Fields", address: "Bundoora VIC", round: "Round 1", notes: "Please arrive 30 minutes early to warm up.", videos: [{ title: "Match video (sample link)", url: "https://www.youtube.com/results?search_query=u10+soccer+match" }] },
+        m2: { date: addDays(wk, -2), time: "10:15", opponent: "Heidelberg United U10", homeAway: "away", ground: "Olympic Park", address: "Heidelberg West VIC", round: "Round 2", notes: "", videos: [] },
+        m3: { date: addDays(wk, 5), time: "09:00", opponent: "Bundoora United U10", homeAway: "home", ground: "La Trobe University Sports Fields", address: "Bundoora VIC", round: "Round 3", notes: "Bring a white shirt in case of a colour clash.", videos: [] },
+        m4: { date: addDays(wk, 12), time: "11:30", opponent: "Fawkner Blues U10", homeAway: "away", ground: "CB Smith Reserve", address: "Fawkner VIC", round: "Round 4", notes: "", videos: [] },
+      },
+    },
     library: {
       d1: { kind: "drill", title: "Gates passing game", skill: "passing", ages: ["U8", "U9", "U10"], minutes: 15, createdBy: "u-coach2", updatedAt: 3,
         setup: "20 x 20 metre area with 6 to 8 small cone gates. Players in pairs with one ball.",
@@ -232,6 +251,7 @@ export async function changeTeam(teamId, { rejoin = false } = {}) {
   Object.assign(db.users[current], rejoin ? { teamId, status: "pending", email: emailOf(current) } : { teamId });
 }
 export async function deleteTeam(id) {
+  delete (db.matches ||= {})[id]; delete (db.ladders ||= {})[id];
   delete db.teams[id]; delete db.plans[id]; delete db.weeks[id]; delete db.lineups[id]; delete (db.homes ||= {})[id];
   for (const [e, i] of Object.entries(db.invites)) if (i.teamId === id) delete db.invites[e];
 }
@@ -290,3 +310,32 @@ export async function saveLibraryItem(id, data) {
   else lib["l" + nextId++] = { ...clone(data), createdBy: current, updatedAt: Date.now() };
 }
 export async function deleteLibraryItem(id) { delete db.library[id]; }
+
+// ---------- optional features (the administrator switches them on in Club settings) ----------
+const bool = (v) => v === true;
+export const getFeatures = async () => delay({ noticeboard: bool(db.features?.noticeboard), matches: bool(db.features?.matches), ladder: db.features?.ladder !== false });
+export async function saveFeatures({ noticeboard, matches, ladder }) { db.features = { noticeboard: !!noticeboard, matches: !!matches, ladder: ladder !== false }; }
+// ---------- a team's ladder links, one for each year (club members read; the team's coaches and the administrator change them) ----------
+export const listLadders = async (teamId) => delay(Object.entries((db.ladders ||= {})[teamId] || {}).map(([year, l]) => ({ year: +year, ...clone(l) })));
+export async function saveLadder(teamId, year, data) { ((db.ladders ||= {})[teamId] ||= {})[year] = clone(data); }
+export async function deleteLadder(teamId, year) { delete ((db.ladders ||= {})[teamId] || {})[year]; }
+
+// ---------- coaches' noticeboard (approved coaches and the administrator only) ----------
+const postOut = (id, p) => ({ id, topic: String(p.topic || "General"), title: String(p.title || ""), body: String(p.body || ""), pinned: !!p.pinned,
+  createdBy: String(p.createdBy || ""), createdAt: p.createdAt || 0, editedAt: p.editedAt || 0,
+  replies: Object.entries(p.replies || {}).map(([rid, r]) => ({ id: rid, body: String(r.body || ""), createdBy: String(r.createdBy || ""), createdAt: r.createdAt || 0 })).sort((a, b) => a.createdAt - b.createdAt) });
+export const listBoard = async () => delay(Object.entries(db.board || {}).map(([id, p]) => postOut(id, clone(p))));
+export async function saveBoardPost(id, { topic, title, body, pinned }) {
+  const board = (db.board ||= {});
+  if (id) Object.assign(board[id], { topic, title, body, editedAt: Math.floor(Date.now() / 1000) });
+  else board["b" + nextId++] = { topic, title, body, pinned: !!pinned, createdBy: current, createdAt: Math.floor(Date.now() / 1000), replies: {} };
+}
+export async function pinBoardPost(id, pinned) { db.board[id].pinned = !!pinned; }
+export async function deleteBoardPost(id) { delete db.board[id]; }
+export async function addBoardReply(postId, body) { (db.board[postId].replies ||= {})["r" + nextId++] = { body, createdBy: current, createdAt: Math.floor(Date.now() / 1000) }; }
+export async function deleteBoardReply(postId, id) { delete db.board[postId]?.replies?.[id]; }
+
+// ---------- a team's matches (club members read; the team's coaches and the administrator change them) ----------
+export const listMatches = async (teamId) => delay(Object.entries((db.matches ||= {})[teamId] || {}).map(([id, m]) => ({ id, ...clone(m) })));
+export async function saveMatch(teamId, id, data) { ((db.matches ||= {})[teamId] ||= {})[id || "m" + nextId++] = clone(data); }
+export async function deleteMatch(teamId, id) { delete ((db.matches ||= {})[teamId] || {})[id]; }

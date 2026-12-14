@@ -183,12 +183,14 @@ export async function changeTeam(teamId, { rejoin = false } = {}) {
 const addDays = (ymd, n) => { const d = new Date(ymd + "T12:00:00Z"); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
 export async function deleteTeam(teamId) {
   // Remove the Team Foundations, weekly posts and pre-approved emails too, then the team.
-  const [weeks, invites, home] = await Promise.all([
+  const [weeks, invites, home, matches, ladders] = await Promise.all([
     F.getDocs(F.collection(db, "teams", teamId, "weeks")),
     F.getDocs(F.query(F.collection(db, "invites"), F.where("teamId", "==", teamId))),
     F.getDocs(F.collection(db, "teams", teamId, "home")).catch(() => ({ docs: [] })),
+    F.getDocs(F.collection(db, "teams", teamId, "matches")).catch(() => ({ docs: [] })),
+    F.getDocs(F.collection(db, "teams", teamId, "ladders")).catch(() => ({ docs: [] })),
   ]);
-  const refs = [...weeks.docs.map((d) => d.ref), ...invites.docs.map((d) => d.ref), ...home.docs.map((d) => d.ref), F.doc(db, "teams", teamId, "plan", "current"), F.doc(db, "teams", teamId, "lineup", "current")];
+  const refs = [...weeks.docs.map((d) => d.ref), ...invites.docs.map((d) => d.ref), ...home.docs.map((d) => d.ref), ...matches.docs.map((d) => d.ref), ...ladders.docs.map((d) => d.ref), F.doc(db, "teams", teamId, "plan", "current"), F.doc(db, "teams", teamId, "lineup", "current")];
   for (let i = 0; i < refs.length; i += 400) {
     const b = F.writeBatch(db);
     refs.slice(i, i + 400).forEach((r) => b.delete(r));
@@ -325,3 +327,70 @@ export async function saveLibraryItem(id, { kind, title, skill, ages, minutes, s
   else await F.addDoc(F.collection(db, "library"), { ...body, createdBy: me().uid, createdAt: F.serverTimestamp() });
 }
 export const deleteLibraryItem = (id) => F.deleteDoc(F.doc(db, "library", id));
+
+// ---------- optional features (the administrator switches them on in Club settings) ----------
+export async function getFeatures() {
+  const s = await F.getDoc(F.doc(db, "config", "features")).catch(() => null);
+  const d = s?.exists() ? s.data() : {};
+  // The ladder starts on: only an explicit "off" hides it.
+  return { noticeboard: d.noticeboard === true, matches: d.matches === true, ladder: d.ladder !== false };
+}
+export const saveFeatures = ({ noticeboard, matches, ladder }) =>
+  F.setDoc(F.doc(db, "config", "features"), { noticeboard: !!noticeboard, matches: !!matches, ladder: ladder !== false, updatedAt: F.serverTimestamp() });
+
+// ---------- a team's ladder links, one document for each year ----------
+export async function listLadders(teamId) {
+  const s = await F.getDocs(F.collection(db, "teams", teamId, "ladders"));
+  return s.docs.map((d) => ({ year: d.data().year, url: d.data().url || "", note: d.data().note || "" }));
+}
+export const saveLadder = (teamId, year, { url, note }) =>
+  F.setDoc(F.doc(db, "teams", teamId, "ladders", String(year)), { year, url, note: note || "", updatedAt: F.serverTimestamp() });
+export const deleteLadder = (teamId, year) => F.deleteDoc(F.doc(db, "teams", teamId, "ladders", String(year)));
+
+// ---------- coaches' noticeboard (private: approved coaches and the administrator only) ----------
+// Each post keeps who wrote it as their user id, so the page shows their name from the coaches list.
+const secs = (t) => t?.seconds || 0;
+export async function listBoard() {
+  const [posts, replies] = await Promise.all([
+    F.getDocs(F.collection(db, "board")),
+    F.getDocs(F.collectionGroup(db, "replies")).catch(() => ({ docs: [] })),
+  ]);
+  const byPost = {};
+  for (const d of replies.docs) {
+    const postId = d.ref.parent.parent?.id, r = d.data();
+    if (!postId || d.ref.parent.parent.parent.id !== "board") continue;
+    (byPost[postId] ||= []).push({ id: d.id, body: String(r.body || ""), createdBy: String(r.createdBy || ""), createdAt: secs(r.createdAt) });
+  }
+  return posts.docs.map((d) => { const p = d.data(); return {
+    id: d.id, topic: String(p.topic || "General"), title: String(p.title || ""), body: String(p.body || ""), pinned: p.pinned === true,
+    createdBy: String(p.createdBy || ""), createdAt: secs(p.createdAt), editedAt: secs(p.editedAt) === secs(p.createdAt) ? 0 : secs(p.editedAt),
+    replies: (byPost[d.id] || []).sort((a, b) => a.createdAt - b.createdAt),
+  }; }).filter((p) => p.title);
+}
+export async function saveBoardPost(id, { topic, title, body, pinned }) {
+  if (id) await F.updateDoc(F.doc(db, "board", id), { topic, title, body, editedAt: F.serverTimestamp() });
+  else await F.addDoc(F.collection(db, "board"), { topic, title, body, pinned: !!pinned, createdBy: me().uid, createdAt: F.serverTimestamp(), editedAt: F.serverTimestamp() });
+}
+export const pinBoardPost = (id, pinned) => F.updateDoc(F.doc(db, "board", id), { pinned: !!pinned });
+export async function deleteBoardPost(id) {
+  const replies = await F.getDocs(F.collection(db, "board", id, "replies"));
+  const refs = [...replies.docs.map((d) => d.ref), F.doc(db, "board", id)];
+  for (let i = 0; i < refs.length; i += 400) { const b = F.writeBatch(db); refs.slice(i, i + 400).forEach((r) => b.delete(r)); await b.commit(); }
+}
+export const addBoardReply = (postId, body) =>
+  F.addDoc(F.collection(db, "board", postId, "replies"), { body, createdBy: me().uid, createdAt: F.serverTimestamp() });
+export const deleteBoardReply = (postId, id) => F.deleteDoc(F.doc(db, "board", postId, "replies", id));
+
+// ---------- a team's matches (club members read; the team's coaches and the administrator change them) ----------
+const MATCH_KEYS = ["date", "time", "opponent", "homeAway", "ground", "address", "round", "notes"];
+export async function listMatches(teamId) {
+  return toList(await F.getDocs(F.collection(db, "teams", teamId, "matches"))).map((m) => ({
+    id: m.id, ...Object.fromEntries(MATCH_KEYS.map((k) => [k, String(m[k] || "")])), videos: cleanLinks(m.videos),
+  })).filter((m) => /^\d{4}-\d{2}-\d{2}$/.test(m.date));
+}
+export async function saveMatch(teamId, id, data) {
+  const body = { ...Object.fromEntries(MATCH_KEYS.map((k) => [k, String(data[k] || "")])), videos: cleanLinks(data.videos), updatedAt: F.serverTimestamp() };
+  if (id) await F.setDoc(F.doc(db, "teams", teamId, "matches", id), body);
+  else await F.addDoc(F.collection(db, "teams", teamId, "matches"), body);
+}
+export const deleteMatch = (teamId, id) => F.deleteDoc(F.doc(db, "teams", teamId, "matches", id));

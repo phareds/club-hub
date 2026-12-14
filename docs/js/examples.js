@@ -108,7 +108,7 @@ const FIRST_WEEK_BACK = 2; // the examples start two weeks ago, so there are pas
 // Everything for the three example teams. videos: the club's Skills library (or the preview's sample videos).
 export function buildExamples(videos = [], { year = new Date().getFullYear(), today = todayStr() } = {}) {
   const first = addDays(mondayOf(today), -7 * FIRST_WEEK_BACK);
-  const out = { teams: [], plans: {}, weeks: {}, homes: {}, lineups: {} };
+  const out = { teams: [], plans: {}, weeks: {}, homes: {}, lineups: {}, matches: {} };
   for (const def of DEFS) {
     out.teams.push({ id: def.id, name: def.name, year, example: true });
     const plan = planFor(def, year, videos);
@@ -121,6 +121,14 @@ export function buildExamples(videos = [], { year = new Date().getFullYear(), to
       const items = pick(videos, h.skill, def.level, 4, new Set()).map((v) => ({ ...v, note: HOME_NOTE[def.level] }));
       return { id: `${def.id}-h${i + 1}`, title: h.title, skill: h.skill, order: i, intro: h.intro, items };
     }).filter((h) => h.items.length);
+    // A made-up fixture list: two matches played and three to come, every second Saturday.
+    const sat = addDays(mondayOf(today), 5);
+    out.matches[def.id] = ["Example Rovers", "Sample City", "Practice United", "Demo Wanderers", "Model Park"].map((opp, i) => ({
+      id: `${def.id}-m${i + 1}`, date: addDays(sat, (i - 2) * 7), time: ["09:00", "10:30", "09:00", "11:15", "09:00"][i],
+      opponent: `${opp} ${def.age}`, homeAway: i % 2 ? "away" : "home", ground: i % 2 ? `${opp} Reserve (example)` : "Our home ground (example)", address: "",
+      round: `Round ${i + 1}`, notes: i === 2 ? "Please arrive 30 minutes before kick-off to warm up." : "",
+      videos: i < 2 ? pick(videos, null, def.level, 1, new Set()) : [],
+    }));
     // Made-up labels on the positions, to show where a coach would put each child's first name.
     out.lineups[def.id] = plan.formations.map((f) => {
       const ps = positionsFor(parseFormation(f.formation, plan.format));

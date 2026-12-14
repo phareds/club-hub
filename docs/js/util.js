@@ -13,6 +13,10 @@ export const SKILLS = [
   { key: "patterns", label: "Patterns of play" },
   { key: "formation", label: "Formation and structure" },
   { key: "mindset", label: "Mindset" },
+  { key: "motivation", label: "Motivation" },
+  { key: "futsal", label: "Futsal" },
+  { key: "fullDrill", label: "Full drill" },
+  { key: "fullSession", label: "Full session" },
 ];
 export const LEVELS = [
   { key: "beginner", label: "Beginner" },
