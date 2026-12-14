@@ -2633,38 +2633,88 @@ async function viewAtHome(teamId) {
     ${home.length ? homeSorted(home).map((h) => homeCard(teamId, h, editor)).join("")
       : `<div class="card"><p class="muted">No playlists yet.${editor ? " Tap “New playlist” to start one." : ""}</p></div>`}`;
 }
+// Each video in a playlist either comes from the Skills library (hl holds its id), was already in the
+// playlist before this edit (ho), or is new. A new video is also added to the Skills library on save,
+// so it needs a skill (hs).
 function homeRow(it = {}) {
-  return `<fieldset class="home-row">
-    <div class="link-row"><input name="ht" maxlength="120" placeholder="Title (optional)" aria-label="Title" value="${esc(it.title || "")}"><input name="hu" type="url" maxlength="500" placeholder="https://…" aria-label="Link" value="${esc(it.url || "")}"><button type="button" class="x" data-action="homeRemoveRow" aria-label="Remove this link">✕</button></div>
+  const tag = it.lib ? `<input type="hidden" name="hl" value="${esc(it.lib)}">` : it.old ? `<input type="hidden" name="ho" value="1">` : "";
+  const where = it.lib ? `<p class="hl-from"><span class="chip">From the Skills library</span></p>`
+    : it.old ? "" : `<label class="hl-skill">Skill in the Skills library<select name="hs"><option value="">Choose a skill…</option>${skillOptions(it.skill || "")}</select></label>`;
+  return `<fieldset class="home-row">${tag}
+    <div class="link-row"><input name="ht" maxlength="120" placeholder="Title" aria-label="Title" value="${esc(it.title || "")}"><input name="hu" type="url" maxlength="500" placeholder="https://www.youtube.com/…" aria-label="Link" value="${esc(it.url || "")}" ${it.lib ? "readonly" : ""}><button type="button" class="x" data-action="homeRemoveRow" aria-label="Remove this video">✕</button></div>
+    ${where}
     <div class="ai-say stack"><label>What to look for<textarea name="hn" rows="2" maxlength="1000" placeholder="e.g. Watch how she keeps the ball close with little touches. Try it with both feet.">${esc(it.note || "")}</textarea></label>
       <p class="fine mic-live" hidden></p>${micBtn() ? `<div class="row wrap">${micBtn()}</div>` : ""}</div>
   </fieldset>`;
 }
+// The Skills library video a link points to, if it is already there.
+const libIdOf = (url) => {
+  if (!url || !S.videos) return "";
+  const y = youtubeId(url), v = S.videos.find((x) => (y && youtubeId(x.url) === y) || x.url === url);
+  return v ? v.id : "";
+};
+// Video sites go into the Skills library too; other web pages stay in the playlist only.
+const isVideoLink = (url) => {
+  if (platformOf(url) !== "web") return true;
+  try { return /(^|\.)vimeo\.com$/i.test(new URL(url).hostname); } catch { return false; }
+};
+function homeLibItems(q = "", skill = "", have = new Set()) {
+  if (!S.videos) return `<li class="fine">Loading the Skills library…</li>`;
+  const words = q.toLowerCase().split(/\s+/).filter(Boolean);
+  const list = S.videos.filter((v) => (!skill || v.skill === skill) && words.every((w) => videoSearchText(v).includes(w))).sort(byTop);
+  if (!list.length) return `<li class="fine hl-none">${S.videos.length ? "No videos match. Try another word or skill, or paste a YouTube link below." : "The Skills library is empty so far. Add a YouTube video or playlist below, and it goes into the library too."}</li>`;
+  return list.slice(0, 40).map((v) => {
+    const id = youtubeId(v.url), added = have.has(v.id);
+    return `<li class="hl-item">${id ? `<img src="https://i.ytimg.com/vi/${esc(id)}/mqdefault.jpg" alt="" loading="lazy">` : `<span class="hl-noimg">${esc(PLATFORM_LABEL[platformOf(v.url)])}</span>`}
+      <span class="hl-text"><span class="hl-title">${esc(v.title)}</span><span class="fine">${esc(skillLabel(v.skill))}${v.level ? ` · ${esc(levelLabel(v.level))}` : ""}</span></span>
+      <button type="button" class="btn small${added ? " ghost" : ""}" data-action="homeLibAdd" data-id="${esc(v.id)}" ${added ? "disabled" : ""}>${added ? "Added" : "Add"}</button></li>`;
+  }).join("") + (list.length > 40 ? `<li class="fine">Showing 40 of ${list.length}. Search to find the others.</li>` : "");
+}
+function refreshHomeLib(f) {
+  const ul = f?.querySelector(".home-lib-list");
+  if (!ul) return;
+  const have = new Set(homeRowsOf(f).map((x) => x.lib || libIdOf(x.url)).filter(Boolean));
+  ul.innerHTML = homeLibItems(f.querySelector(".home-lib-q").value, f.querySelector(".home-lib-skill").value, have);
+}
 function homeForm(teamId, h) {
   h = h || { title: "", skill: "", intro: "", items: [] };
-  const rows = h.items?.length ? h.items : [{}];
+  const rows = (h.items || []).map((it) => ({ ...it, lib: libIdOf(it.url), old: true }));
+  const fresh = !rows.length;
   return `<form data-form="home" data-team="${esc(teamId)}" data-id="${esc(h.id || "")}" class="dlg-body stack home-form">
     <h2>${h.id ? "Edit playlist" : "New Train at home playlist"}</h2>
     <p class="fine">Only this team's coaches and parents can see this playlist. Please keep children's names out of it.</p>
     <label>Name<input name="title" required maxlength="80" value="${esc(h.title)}" placeholder="e.g. Ball mastery at home"></label>
-    <label>Skill (optional)<select name="skill">${skillOptions(h.skill, true)}</select></label>
+    <label>Skill (optional)<select name="skill" data-change="homeSkill">${skillOptions(h.skill, true)}</select></label>
     <div class="ai-say stack"><label>What this playlist is for<textarea name="intro" rows="3" maxlength="1500" placeholder="e.g. Ten minutes in the backyard a few times a week. Start with the first video.">${esc(h.intro || "")}</textarea></label>
       <p class="fine mic-live" hidden></p>${micBtn() ? `<div class="row wrap">${micBtn()}</div>` : ""}</div>
-    <h3>Videos and links</h3>
-    <p class="fine">For each one, say or type what the kids should look for. ${SpeechRec() ? "Tap Speak and talk: your words are turned into text you can change." : "To talk instead of typing, tap the microphone on your phone's keyboard."}</p>
-    <div id="home-rows" class="stack">${rows.map(homeRow).join("")}</div>
-    <div class="row wrap"><button type="button" class="btn small ghost" data-action="homeAddRow">+ Add a link</button><button type="button" class="btn small ghost" data-action="homeFromPlaylist">+ Add a YouTube playlist</button></div>
+    <h3>Videos</h3>
+    <p class="fine">Start with the club's Skills library. You can also paste a YouTube video link or add a whole YouTube playlist: new videos go into the Skills library too, so other coaches can use them.</p>
+    <div class="row wrap home-adds"><button type="button" class="btn small" data-action="homeFromLib" aria-expanded="${fresh}">+ From the Skills library</button><button type="button" class="btn small ghost" data-action="homeAddRow">+ A YouTube video link</button><button type="button" class="btn small ghost" data-action="homeFromPlaylist">+ A YouTube playlist</button></div>
+    <div class="home-lib stack" ${fresh ? "" : "hidden"}>
+      <div class="home-lib-bar"><input type="search" class="home-lib-q" data-hlsearch placeholder="Search the Skills library" aria-label="Search the Skills library"><select class="home-lib-skill" data-change="homeLibSkill" aria-label="Show videos for"><option value="">All skills</option>${skillOptions(h.skill || "")}</select></div>
+      <ul class="home-lib-list">${homeLibItems("", h.skill || "", new Set(rows.map((x) => x.lib).filter(Boolean)))}</ul>
+      <p class="fine home-lib-status" aria-live="polite"></p>
+    </div>
     <div class="home-pl stack" hidden>
       <label>YouTube playlist link<input name="plurl" inputmode="url" autocomplete="off" spellcheck="false" maxlength="300" placeholder="https://www.youtube.com/playlist?list=…"></label>
-      ${!B.isPreview && !playlistReady() ? `<p class="notice small-notice">This uses the club's helper, which the club administrator hasn't set up yet. You can still paste each video's link above.</p>` : ""}
+      ${!B.isPreview && !playlistReady() ? `<p class="notice small-notice">This uses the club's helper, which the club administrator hasn't set up yet. You can still paste each video's link.</p>` : ""}
       <div class="row wrap"><button type="button" class="btn small" data-action="homePlaylistGo" data-team="${esc(teamId)}">Add its videos</button><span class="fine home-pl-status" aria-live="polite"></span></div>
     </div>
+    <p class="fine">For each video, say or type what the kids should look for. ${SpeechRec() ? "Tap Speak and talk: your words are turned into text you can change." : "To talk instead of typing, tap the microphone on your phone's keyboard."}</p>
+    <div id="home-rows" class="stack">${rows.map(homeRow).join("")}</div>
     <p class="err" hidden></p>
     <div class="row end"><button type="button" class="btn ghost" data-action="closeDialog">Cancel</button><button class="btn">Save playlist</button></div>
   </form>`;
 }
 const homeRowsOf = (f) => [...f.querySelectorAll(".home-row")].map((r) => ({
-  title: r.querySelector("[name=ht]").value.trim(), url: r.querySelector("[name=hu]").value.trim(), note: r.querySelector("[name=hn]").value.trim() }));
+  title: r.querySelector("[name=ht]").value.trim(), url: r.querySelector("[name=hu]").value.trim(), note: r.querySelector("[name=hn]").value.trim(),
+  lib: r.querySelector("[name=hl]")?.value || "", old: !!r.querySelector("[name=ho]"), skill: r.querySelector("[name=hs]")?.value || "" }));
+const homeSkillNow = (f) => { const v = f.querySelector("[name=skill]")?.value || ""; return SKILLS.some((k) => k.key === v) ? v : ""; };
+const dropBlankHomeRows = (rows) => rows.querySelectorAll(".home-row").forEach((r) => { if (![...r.querySelectorAll("input:not([type=hidden]), textarea")].some((x) => x.value.trim())) r.remove(); });
+const setSelect = (sel, v) => {
+  sel.querySelectorAll("option").forEach((o) => { if ((o.getAttribute("value") ?? o.textContent) === v) o.setAttribute("selected", ""); else o.removeAttribute("selected"); });
+  try { sel.value = v; } catch {}
+};
 
 // ---------------- the getting-started guide for new coaches ----------------
 // Where a coach is up to is worked out from the team's own records. Skipping a step, or hiding the guide,
@@ -2983,23 +3033,41 @@ const actions = {
     E.plan.months.splice(i, 1);
     delete (S.aiP ||= {}).months; S.jump = "months-part"; render();
   },
-  newHome: (el) => { if (canEditTeam(el.dataset.team)) openDialog(homeForm(el.dataset.team)); },
-  editHome: (el) => { const h = S.teamCache[el.dataset.team]?.home?.find((x) => x.id === el.dataset.id); if (h && canEditTeam(el.dataset.team)) openDialog(homeForm(el.dataset.team, h)); },
+  newHome: async (el) => { if (!canEditTeam(el.dataset.team)) return; await ensureVideos().catch(() => null); openDialog(homeForm(el.dataset.team)); },
+  editHome: async (el) => { const h = S.teamCache[el.dataset.team]?.home?.find((x) => x.id === el.dataset.id); if (!h || !canEditTeam(el.dataset.team)) return; await ensureVideos().catch(() => null); openDialog(homeForm(el.dataset.team, h)); },
+  homeFromLib: async (el) => {
+    const f = el.closest("form"), box = f.querySelector(".home-lib");
+    box.hidden = !box.hidden; el.setAttribute("aria-expanded", String(!box.hidden));
+    if (box.hidden) return;
+    if (!S.videos) { await ensureVideos().catch(() => null); }
+    refreshHomeLib(f); box.querySelector(".home-lib-q")?.focus();
+  },
+  homeLibAdd: (el) => {
+    const f = el.closest("form"), rows = f.querySelector("#home-rows"), v = S.videos?.find((x) => x.id === el.dataset.id);
+    const say = (t) => { const p = f.querySelector(".home-lib-status"); if (p) p.textContent = t; };
+    if (!v) return;
+    dropBlankHomeRows(rows);
+    if (rows.querySelectorAll(".home-row").length >= HOME_ITEMS_MAX) { say(`A playlist can have up to ${HOME_ITEMS_MAX} videos.`); return; }
+    rows.insertAdjacentHTML("beforeend", homeRow({ title: v.title.slice(0, 120), url: v.url, lib: v.id }));
+    refreshHomeLib(f);
+    say(`Added “${v.title}”. Say what to look for in it below.`);
+  },
   deleteHome: async (el) => {
     if (!(await confirmBox("Delete this playlist? The videos stay on YouTube.", "Delete"))) return;
     try { await B.deleteHome(el.dataset.team, el.dataset.id); delete S.teamCache[el.dataset.team]; afterChange("Playlist deleted"); } catch (e) { fail(e); }
   },
   homeAddRow: (el) => {
     const rows = el.closest("form").querySelector("#home-rows");
-    if (rows.querySelectorAll(".home-row").length >= HOME_ITEMS_MAX) { toast(`A playlist can have up to ${HOME_ITEMS_MAX} links.`, true); return; }
-    rows.insertAdjacentHTML("beforeend", homeRow());
+    if (rows.querySelectorAll(".home-row").length >= HOME_ITEMS_MAX) { toast(`A playlist can have up to ${HOME_ITEMS_MAX} videos.`, true); return; }
+    dropBlankHomeRows(rows);
+    rows.insertAdjacentHTML("beforeend", homeRow({ skill: homeSkillNow(el.closest("form")) }));
     rows.lastElementChild?.querySelector("[name=hu]")?.focus();
   },
   homeRemoveRow: (el) => {
-    const row = el.closest(".home-row"), rows = row?.parentElement;
+    const row = el.closest(".home-row"), f = row?.closest("form");
     if (!row) return;
-    if (rows.querySelectorAll(".home-row").length > 1) row.remove();
-    else row.querySelectorAll("input, textarea").forEach((x) => { x.value = ""; });
+    row.remove();
+    refreshHomeLib(f);
   },
   homeFromPlaylist: (el) => { const box = el.closest("form").querySelector(".home-pl"); box.hidden = !box.hidden; if (!box.hidden) box.querySelector("[name=plurl]")?.focus(); },
   homePlaylistGo: async (el) => {
@@ -3010,17 +3078,19 @@ const actions = {
     el.disabled = true; say("Finding the videos…");
     try {
       const found = B.isPreview ? await B.previewPlaylist(list) : await clubPlaylist(list);
-      const rows = f.querySelector("#home-rows");
-      rows.querySelectorAll(".home-row").forEach((r) => { if (![...r.querySelectorAll("input, textarea")].some((x) => x.value.trim())) r.remove(); });
+      if (!S.videos) await ensureVideos().catch(() => null);
+      const rows = f.querySelector("#home-rows"), skill = homeSkillNow(f);
+      dropBlankHomeRows(rows);
       const have = new Set(homeRowsOf(f).map((x) => youtubeId(x.url)).filter(Boolean));
       let added = 0, full = false;
       for (const v of found.videos || []) {
         if (!/^[A-Za-z0-9_-]{6,20}$/.test(String(v.id || "")) || have.has(v.id)) continue;
         if (rows.querySelectorAll(".home-row").length >= HOME_ITEMS_MAX) { full = true; break; }
-        rows.insertAdjacentHTML("beforeend", homeRow({ title: String(v.title || "").slice(0, 120), url: `https://www.youtube.com/watch?v=${v.id}` }));
+        const url = `https://www.youtube.com/watch?v=${v.id}`, lib = libIdOf(url), known = lib && S.videos.find((x) => x.id === lib);
+        rows.insertAdjacentHTML("beforeend", homeRow(known ? { title: known.title.slice(0, 120), url: known.url, lib } : { title: String(v.title || "").slice(0, 120), url, skill }));
         have.add(v.id); added++;
       }
-      if (!rows.querySelector(".home-row")) rows.insertAdjacentHTML("beforeend", homeRow());
+      refreshHomeLib(f);
       say(added ? `Added ${added} video${added === 1 ? "" : "s"}${full ? `. That's the most a playlist can hold (${HOME_ITEMS_MAX})` : ""}. Now say what to look for in each one.`
         : full ? `This playlist is full (${HOME_ITEMS_MAX} links).` : "No new videos found in that playlist. Check it's public or unlisted.");
     } catch (e) { say(e.message || "That playlist couldn't be read. Please try again."); }
@@ -3165,6 +3235,14 @@ const actions = {
 };
 
 const changes = {
+  homeLibSkill: (el) => refreshHomeLib(el.closest("form")),
+  // A new playlist skill fills in the skill of new videos that don't have one yet, and the library list follows it.
+  homeSkill: (el) => {
+    const f = el.closest("form"), v = homeSkillNow(f);
+    if (v) f.querySelectorAll(".home-row [name=hs]").forEach((sel) => { if (!sel.value) setSelect(sel, v); });
+    const ls = f.querySelector(".home-lib-skill");
+    if (ls) { setSelect(ls, v); refreshHomeLib(f); }
+  },
   aiImportFile: (el) => {
     const file = el.files?.[0], id = el.dataset.panel;
     el.value = "";
@@ -3482,6 +3560,18 @@ const forms = {
     const bad = rows.find((x) => !safeUrl(x.url));
     if (bad) throw new Error(`This link needs to start with https:// — ${bad.url}`);
     checkOpenLinks(rows.map((x) => x.url));
+    // New videos (not from the Skills library, not already in this playlist) go into the Skills library too.
+    await ensureVideos().catch(() => null);
+    const seen = new Set(), fresh = rows.filter((x) => {
+      if (x.lib || x.old || !isVideoLink(x.url) || libIdOf(safeUrl(x.url))) return false;
+      const k = youtubeId(x.url) || safeUrl(x.url);
+      if (seen.has(k)) return false;
+      seen.add(k); return true;
+    });
+    const noSkill = fresh.find((x) => !SKILLS.some((k) => k.key === x.skill));
+    if (noSkill) throw new Error(`Choose a skill for “${noSkill.title || noSkill.url}”, so it can go in the Skills library too.`);
+    const noTitle = fresh.find((x) => !x.title);
+    if (noTitle) throw new Error(`Give this video a title, so it can go in the Skills library too: ${noTitle.url}`);
     const items = rows.map((x) => ({ title: x.title.slice(0, 120), url: safeUrl(x.url), note: x.note.slice(0, 1000) }));
     const { home } = await ensureTeam(teamId);
     if (scrubDeep({ title, intro, items: items.map(({ title: t, note }) => ({ t, note })) }, knownKidNames()).count)
@@ -3489,7 +3579,17 @@ const forms = {
     const was = home.find((h) => h.id === id);
     const order = was ? was.order ?? 0 : Math.min(999, home.reduce((m, h) => Math.max(m, (h.order ?? 0) + 1), 0));
     await B.saveHome(teamId, id, { title, skill, intro, items, order });
-    delete S.teamCache[teamId]; closeDialog(); toast(id ? "Playlist saved" : "Playlist added to Train at home");
+    delete S.teamCache[teamId];
+    let libAdded = 0, libFailed = false;
+    for (const x of fresh) {
+      try { await B.saveVideo(null, { title: x.title.slice(0, 120), url: safeUrl(x.url), skill: x.skill, level: "all", description: "" }); libAdded++; }
+      catch { libFailed = true; }
+    }
+    if (fresh.length) S.videos = null;
+    closeDialog();
+    const said = id ? "Playlist saved" : "Playlist added to Train at home";
+    toast(libFailed ? `${said}, but ${libAdded ? "some of " : ""}the new videos couldn't be added to the Skills library.`
+      : libAdded ? `${said}. ${libAdded} new video${libAdded === 1 ? "" : "s"} added to the Skills library too.` : said, libFailed);
   },
   playlistFind: async (f) => {
     const list = playlistIdOf(f.elements["url"].value);
@@ -4399,6 +4499,7 @@ document.addEventListener("input", (e) => {
   const el = e.target;
   if (el.dataset?.vsearch !== undefined) return videoSearch(el);
   if (el.dataset?.savesFilter !== undefined) return savesFilter(el);
+  if (el.dataset?.hlsearch !== undefined) return refreshHomeLib(el.closest("form"));
   if (el.dataset?.bind && E) setPath(E.plan, el.dataset.bind, el.value);
   if (E && (el.dataset?.posLabel || el.dataset?.posName)) showPositionName(el);
   if (E && el.dataset?.momentName != null) {
