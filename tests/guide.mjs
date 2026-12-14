@@ -97,6 +97,7 @@ act('[data-action="newHome"]'); await wait(300);
 const hf = () => dlg.querySelector("form[data-form=home]");
 console.log("form:", !!hf(), "| privacy line:", /Only this team's coaches and parents can see this playlist\. Please keep children's names out of it\./.test(dtxt()), "| mics:", hf().querySelectorAll('[data-action="aiMic"]').length);
 hf().querySelector("[name=title]").value = "Passing at home";
+pick(hf().querySelector("[name=skill]"), "passing");
 act('[data-action="homeFromPlaylist"]'); await wait(100);
 console.log("playlist box shown:", !hf().querySelector(".home-pl").hidden);
 hf().querySelector("[name=plurl]").value = "not a link";
