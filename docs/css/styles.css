@@ -951,6 +951,9 @@ button[aria-pressed="true"], button[aria-pressed="true"]:hover {
 .rf-chip .rf-box svg { width: 14px; height: 14px; fill: none; stroke: #fff; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; opacity: 0; }
 .rf-chip.on .rf-box { background: var(--rf); border-color: var(--rf); }
 .rf-chip.on .rf-box svg { opacity: 1; }
+/* keep the list plain when ticked: the coloured box shows the tick, not the whole row (beats the general pressed-button style) */
+.role-filter button.rf-chip.on, .role-filter button.rf-chip[aria-pressed="true"] { background: none; border-color: transparent; color: #2b3442; }
+.role-filter button.rf-chip:hover, .role-filter button.rf-chip[aria-pressed="true"]:hover { background: #f3f5f9; border-color: transparent; color: #2b3442; }
 .rf-chip .rf-abbr { font-weight: 700; min-width: 2.2em; }
 .rf-chip .rf-name { color: var(--muted); font-size: .85rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .rf-chip.on .rf-name { color: #2b3442; }
