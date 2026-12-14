@@ -102,7 +102,7 @@ if (tabs.length > 1 && chips()[0]) { chips()[0].click(); await wait(300); tabs[1
 await as("u-coach2"); await go("#planedit-t1"); await wait(400);
 const ed = () => document.getElementById("shape-ed");
 ok(ed()?.querySelector(".role-filter"), "filter in editor");
-ok(ed()?.querySelector(".role-filter + .rc-label + .role-chips"), "filter is its own area before the position buttons");
+ok(ed()?.querySelector(".pitch-side > .pitch-wrap + .role-filter") && !ed()?.querySelector(".role-chips .rf-chip"), "editor filter sits beside the pitch, apart from the position buttons");
 const rows = () => [...ed().querySelectorAll(".moment-row")];
 const total = rows().length;
 const lbE = [...ed().querySelectorAll(".role-filter .rf-chip")].find((c) => c.dataset.abbr === "LB") || ed().querySelector(".role-filter .rf-chip");

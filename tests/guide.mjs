@@ -66,42 +66,24 @@ console.log("coach tile:", !!main().querySelector('a[href="#guide-t1"]'));
 // ---- the guide ----
 loc.hash = "#guide-t1"; await wait(900); chk("guide");
 console.log("guide:", steps(), "|", (app().match(/\d of 3 done/) || ["?"])[0]);
-act('[data-action="guideSkip"][data-step="months"]'); await wait(500);
-console.log("after skip:", steps());
-act('[data-action="guideUnskip"][data-step="months"]'); await wait(500);
-console.log("after back:", steps(), "| stored:", store["lusc-guide"]);
+console.log("months step gone:", !main().querySelector('[data-step="months"]'), "| text:", !/month by month|Plan your months/i.test(app()));
 console.log("weeks step: library link", !!main().querySelector('#guide-step-weeks a[href="#library"]'), (main().querySelector('#guide-step-weeks a[href="#library"]')?.textContent || "").trim(), "| add week", !!main().querySelector('#guide-step-weeks [data-action="newWeek"]'));
 
-// step 1: months
-act('[data-action="guideGo"][data-step="months"]'); await wait(1000); chk("planedit");
-console.log("editor:", loc.hash, "| back link", !!main().querySelector('.back-guide a[href="#guide-t1"]'), "| months", main().querySelectorAll(".month-edit").length,
-  [...main().querySelectorAll(".month-edit legend")].map((l) => l.textContent).join(", "));
-console.log("months AI panel:", !!main().querySelector('[data-ai-panel="months"]'), "| mic:", !!main().querySelector('[data-ai-panel="months"] [data-action="aiMic"]'));
-act('[data-action="monthAdd"][data-where="after"]'); await wait(600);
-act('[data-action="monthAdd"][data-where="before"]'); await wait(600);
-console.log("added:", [...main().querySelectorAll(".month-edit legend")].map((l) => l.textContent.slice(0, 3)).join(","));
-act('.month-edit:first-of-type [data-action="monthRemove"]'); await wait(600);
-console.log("after remove:", main().querySelectorAll(".month-edit").length);
-// ask AI for the months (no names sent)
-inp(main().querySelector('.ai-ask[data-panel="months"]'), "March Johnny learns ball mastery, April is passing");
-act('[data-action="aiSend"][data-panel="months"]'); await wait(900);
-const sent = calls.filter((c) => c.url.endsWith("/ask")).at(-1)?.body || "";
-console.log("AI asked:", calls.filter((c) => c.url.endsWith("/ask")).length, "| has Johnny:", /Johnny/.test(sent), "| keys:", (sent.match(/m\d+focus/g) || []).length, "| props:", main().querySelectorAll('[data-ai-panel="months"] .ai-prop').length);
-act('[data-ai-panel="months"] [data-action="aiUse"][data-i="0"]'); await wait(200);
-console.log("used:", main().querySelector('[data-bind="months.0.focus"]').value);
-inp(main().querySelector('[data-bind="months.1.notes"]'), "Passing in triangles");
-sub(main().querySelector("form[data-form=planEdit]")); await wait(1200);
-console.log("saved, back to:", loc.hash, "|", steps());
-const pl = await B.getPlan("t1");
-console.log("saved months:", JSON.stringify(pl.months));
-loc.hash = "#plan-t1"; await wait(800);
-console.log("plan view:", (app().match(/The season, month by month.{0,120}/) || ["NONE"])[0]);
-// this month on the team page
+// the month-by-month plan is gone everywhere, but saved months stay in the data
 const now = new Date(); const ym = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`;
-await B.savePlan("t1", { ...pl, months: [...pl.months, { month: ym, focus: "Having fun", notes: "" }] });
+const pl0 = await B.getPlan("t1");
+await B.savePlan("t1", { ...pl0, months: [{ month: ym, focus: "Having fun", notes: "" }] });
 B.previewSwitch("u-coach2"); await wait(900);
+loc.hash = "#planedit-t1"; await wait(1000);
+console.log("editor months:", main().querySelectorAll(".month-edit, #months-part").length, "| months AI panel:", !!main().querySelector('[data-ai-panel="months"]'));
+sub(main().querySelector("form[data-form=planEdit]")); await wait(1200);
+console.log("months kept after save:", JSON.stringify((await B.getPlan("t1")).months));
+loc.hash = "#plan-t1"; await wait(800);
+console.log("plan view:", (app().match(/month by month.{0,60}/i) || ["NONE"])[0]);
 loc.hash = "#team-t1"; await wait(900);
-console.log("team page this month:", (app().match(/This month.{0,80}/) || ["NONE"])[0], "| at home section:", /Train at home \d playlist/.test(app()));
+console.log("team page this month:", (app().match(/This month.{0,60}/) || ["NONE"])[0]);
+loc.hash = "#coach"; await wait(800);
+console.log("coach tile words:", (app().match(/Three steps[^.]*\./) || ["NONE"])[0], "| old words:", /month-by-month/i.test(app()));
 
 // step 2 from the guide: add a week
 loc.hash = "#guide-t1"; await wait(800);
