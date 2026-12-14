@@ -929,3 +929,42 @@ button[aria-pressed="true"], button[aria-pressed="true"]:hover {
 .ladder-years { margin: 0 0 12px; gap: 8px; }
 .ladder-card h2 { margin-bottom: 0; }
 .ladder-empty { border-style: dashed; }
+
+/* Role filter on Team Foundations: show only some roles (14 Dec 2026) */
+.role-filter { margin: 6px 0 14px; padding: 12px 14px; border: 1px solid #c9d6e8; border-radius: 14px; background: #f3f7fc; text-align: left; }
+.role-filter.active { border-color: #2f5fa7; background: #eaf1fb; box-shadow: inset 4px 0 0 #2f5fa7; }
+.rf-head { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; margin-bottom: 8px; }
+.rf-title { display: inline-flex; align-items: center; gap: 6px; font-weight: 700; font-size: .95rem; color: #1f3d6b; }
+.rf-icon { width: 16px; height: 16px; fill: #2f5fa7; }
+.rf-status { font-size: .85rem; color: var(--muted); }
+.role-filter.active .rf-status { color: #1f3d6b; font-weight: 600; }
+.rf-clear { margin-left: auto; border: 1px solid #2f5fa7; background: #fff; color: #2f5fa7; border-radius: 8px; padding: 5px 12px; font: inherit; font-size: .85rem; font-weight: 600; cursor: pointer; min-height: 34px; }
+.rf-clear:hover:not([disabled]) { background: #2f5fa7; color: #fff; }
+.rf-clear[disabled] { border-color: #c9d6e8; color: #9aa8bb; cursor: default; }
+.rf-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.rf-chip { display: inline-flex; align-items: center; gap: 6px; border: 1px solid #b7c6db; background: #fff; color: #1f3d6b; border-radius: 8px; padding: 4px 10px 4px 6px; font: inherit; font-size: .85rem; font-weight: 700; cursor: pointer; min-height: 36px; }
+.rf-chip .rf-box { display: inline-grid; place-items: center; width: 18px; height: 18px; border: 2px solid #8aa0bf; border-radius: 4px; font-size: .75rem; line-height: 1; background: #fff; }
+.rf-chip.on { background: #2f5fa7; border-color: #2f5fa7; color: #fff; }
+.rf-chip.on .rf-box { background: #fff; border-color: #fff; color: #2f5fa7; }
+.rf-hint { margin: 8px 0 0; font-size: .8rem; color: var(--muted); }
+.rc-label { margin: 4px 0 4px; font-size: .8rem; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; color: var(--muted); text-align: center; }
+.rf-edit-note { color: #1f3d6b; }
+svg.pitch g.pl.dim { opacity: .22; }
+svg.pitch g.pl.dim text { opacity: .6; }
+
+/* flagged videos (14 Dec 2026) */
+.mod-remind { display: flex; gap: .6rem; align-items: center; flex-wrap: wrap; margin: 0 0 1rem; padding: .7rem 1rem; border-radius: 14px; background: #fff7e0; border: 1px solid #f0d58a; color: #5a4300; text-decoration: none; font-size: .95rem; }
+.mod-remind.overdue { background: #fdecec; border-color: #eab0b0; color: #7a1d1d; }
+.mod-remind .mr-icon { font-size: 1.1rem; }
+.mod-remind .more { margin-left: auto; font-weight: 600; }
+.flag-card .flag-reasons { margin: .4rem 0 .6rem 1.1rem; padding: 0; }
+.flag-card .flag-reasons li { margin: .2rem 0; }
+.flag-card.overdue { border-color: #d9534f; box-shadow: inset 4px 0 0 #d9534f; }
+.flag-card.overdue strong { color: #a12622; }
+.badge.flag-count { background: #fff0d6; color: #7a4d00; }
+.mod-actions { gap: .5rem; margin: .4rem 0; }
+.mod-hide { gap: .5rem; align-items: center; margin-top: .4rem; }
+.mod-hide select { width: auto; }
+.flag-why { border: 0; padding: 0; margin: 0; }
+.flag-why legend { font-weight: 600; margin-bottom: .3rem; }
+.flag-btn { color: #8a5a00; }
