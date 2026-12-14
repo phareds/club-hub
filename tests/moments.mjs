@@ -29,6 +29,7 @@ dlg.showModal = function () { setTimeout(() => { if (this.querySelector('form[me
 dlg.close = function () { this.dispatchEvent(new window.Event("close")); };
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 await wait(400);
+await B.saveFeatures({ noticeboard: false, matches: false, ladder: true, socialLinks: true }); // these tests use Instagram, Facebook and TikTok links
 const txt = () => main().textContent.replace(/\s+/g, " ");
 const main = () => document.getElementById("main");
 const chk = (h) => { if (/Something went wrong/.test(txt())) errs.push(h + " page error: " + txt().slice(0, 300)); };
