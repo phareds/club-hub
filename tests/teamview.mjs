@@ -69,7 +69,12 @@ const tile = main().querySelector("a.team-tile");
 ok(tile && /^#plan-/.test(tile.getAttribute("href")), "team tile opens Team Foundations: " + tile?.getAttribute("href"));
 loc.hash = "#plan-t1"; await wait(1200);
 const tabs = [...document.querySelectorAll("nav.tabs a")].map((a) => a.textContent.trim());
-ok(tabs[0] === "Team Foundations" && tabs[1] === "Weekly focus", "tab order: " + tabs.join(" | "));
+ok(tabs[0] === "Team Foundations" && tabs[1] === "Formations & set pieces" && tabs[2] === "Weekly focus", "tab order: " + tabs.join(" | "));
+ok(!main().querySelector("article.lineup") && !main().querySelector(".sp-group-title"), "no lineup or set pieces on Team Foundations");
+ok(main().querySelector('a.link-card[href="#shape-t1"]'), "Team Foundations links to the new tab");
+loc.hash = "#shape-t1"; await wait(1200);
+ok(document.querySelector("nav.tabs a.on")?.textContent.trim() === "Formations & set pieces", "new tab is picked");
+ok(!main().querySelector('a.btn[href="#planedit-t1"]'), "a coach of another team sees no Edit");
 const card = main().querySelector("article.lineup");
 ok(!!card, "lineup card");
 if (card) {

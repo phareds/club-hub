@@ -53,7 +53,7 @@ const act = async (sel, root = document) => { const el = root.querySelector(sel)
 const setFiles = (el, files) => Object.defineProperty(el, "files", { configurable: true, value: files });
 
 const chips = () => [...main().querySelectorAll(".role-filter .rf-chip")];
-await as("u-parent"); await go("#plan-t1");
+await as("u-parent"); await go("#shape-t1");
 const cs = chips();
 ok(main().querySelector(".role-filter .rf-title")?.textContent.includes("Filter positions"), "panel title");
 ok(main().querySelector(".role-filter .rf-clear")?.hasAttribute("disabled"), "clear disabled with nothing picked");
@@ -87,13 +87,13 @@ ok(chips().every((c) => c.getAttribute("aria-pressed") === "false"), "nothing pr
 ok(roleText() === before, "back to same text as before");
 // survives a reload of the page
 chips()[0].click(); await wait(300);
-await go("#home"); await go("#plan-t1");
+await go("#home"); await go("#shape-t1");
 ok(chips()[0].getAttribute("aria-pressed") === "true", "kept after leaving and coming back");
 // other team is not affected
-await as("u-coach"); await go("#plan-t2");
+await as("u-coach"); await go("#shape-t2");
 ok(!main().querySelector('.rf-chip[aria-pressed="true"]'), "other team unaffected");
 // bad stored value is ignored
-store["lusc.roleFilter.t2"] = "{not json"; await go("#home"); await go("#plan-t2");
+store["lusc.roleFilter.t2"] = "{not json"; await go("#home"); await go("#shape-t2");
 chk("bad store");
 // the moment tabs still work with a filter on
 const tabs = main().querySelectorAll("#lineup-wrap .moment-tabs button");

@@ -107,7 +107,7 @@ if (document.querySelectorAll('[data-bind^="sectionVideos.cornerFor."][data-bind
 console.log("sp after empty rows:", state("sp"));
 document.querySelector('[data-action="cancelPlan"]').click(); await wait(600);
 // view page
-loc.hash = "#plan-t2"; await wait(900); chk("plan");
+loc.hash = "#shape-t2"; await wait(900); chk("plan");
 const vt = () => [...document.querySelectorAll("#lineup-wrap .moment-tabs button")].map((b) => b.textContent.trim() + (b.classList.contains("on") ? "[on]" : ""));
 console.log("view tabs:", vt().join(" | "));
 if (vt().length !== 4 || vt()[0] !== "Our goal kick[on]") errs.push("view tabs wrong");
@@ -135,7 +135,7 @@ const pl = await B.getPlan("t2");
 pl.formations[0].moments[0] = { name: P, cell: "0-1", notes: { [key]: P }, videos: [{ title: P, url: "https://youtu.be/x?a=" + encodeURIComponent(P) }, { title: "js", url: "javascript:alert(1)" }] };
 pl.sectionVideos = { cornerFor: [{ title: P, url: "javascript:alert(1)" }] };
 await B.savePlan("t2", pl);
-B.previewSwitch("u-coach"); await wait(900); loc.hash = "#plan-t2"; await wait(900);
+B.previewSwitch("u-coach"); await wait(900); loc.hash = "#shape-t2"; await wait(900);
 document.querySelector('#lineup-wrap [data-action="pickMoment"][data-i="0"]').click(); await wait(200);
 const bad = [...main().querySelectorAll("img")].filter((i) => i.getAttribute("onerror") || i.getAttribute("src") === "x").length + [...main().querySelectorAll("a[href]")].filter((a) => /^javascript/i.test(a.getAttribute("href"))).length;
 console.log("xss in tabs:", bad, "| text shown:", main().textContent.includes(P));

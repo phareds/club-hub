@@ -77,7 +77,7 @@ sub(main().querySelector("form[data-form=planEdit]")); await wait(1200);
 const lu = await B.getLineup("t2"), plan = await B.getPlan("t2");
 console.log("saved lineup:", JSON.stringify(lu), "| plan has names:", /Johnny|Will"|Zo/.test(JSON.stringify(plan)));
 // the team's plan page shows them
-loc.hash = "#plan-t2"; await wait(800);
+loc.hash = "#shape-t2"; await wait(800);
 const vchips = [...main().querySelectorAll(".lineup .role-chip")].map((c) => c.textContent.replace(/\s+/g, " ").trim());
 console.log("view chips:", vchips.slice(0, 3).join(" / "), "| pitch:", main().querySelector(`[data-pitch="view"] g.pl[data-key="${kGK}"] text.kid`)?.textContent, "| every role:", (main().querySelector(".roles-all").textContent.replace(/\s+/g, " ").match(/Goalkeeper \(Johnny\)/) || ["?"])[0]);
 main().querySelector(`.lineup .role-chip[data-key="${kGK}"]`).click(); await wait(100);
@@ -129,10 +129,10 @@ dlg.close(); await wait(50);
 B.previewSwitch("u-admin"); await wait(900);
 loc.hash = "#planedit-t1"; await wait(900);
 await nameAt(0, "Mia"); sub(main().querySelector("form[data-form=planEdit]")); await wait(1200);
-B.previewSwitch("u-parent"); await wait(900); loc.hash = "#plan-t1"; await wait(800);
+B.previewSwitch("u-parent"); await wait(900); loc.hash = "#shape-t1"; await wait(800);
 console.log("t1 parent sees:", (main().textContent.replace(/\s+/g, " ").match(/Goalkeeper \(Mia\)/) || ["?"])[0], "| sees t2's?", main().textContent.includes("Johnny"));
-loc.hash = "#plan-t2"; await wait(800); console.log("t1 parent on t2 plan sees names?", /Johnny|Priya/.test(main().textContent), "| t2 plan text has names?", /Johnny|Priya|Zo/.test(JSON.stringify(await B.getPlan("t2"))));
-B.previewSwitch("u-coach"); await wait(900); loc.hash = "#plan-t1"; await wait(800);
+loc.hash = "#shape-t2"; await wait(800); console.log("t1 parent on t2 plan sees names?", /Johnny|Priya/.test(main().textContent), "| t2 plan text has names?", /Johnny|Priya|Zo/.test(JSON.stringify(await B.getPlan("t2"))));
+B.previewSwitch("u-coach"); await wait(900); loc.hash = "#shape-t1"; await wait(800);
 console.log("t2 coach on t1 plan sees Mia?", main().textContent.includes("Mia"));
 // templates never carry names
 loc.hash = "#planedit-t2"; await wait(900);

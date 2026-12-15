@@ -1,0 +1,155 @@
+import { parseHTML } from "linkedom";
+import fs from "fs";
+const root = process.argv[2];
+const html = fs.readFileSync(root + "/index.html", "utf8");
+const { window, document } = parseHTML(html);
+const errs = [];
+let hash = "#home";
+const store = {};
+const loc = { get hash() { return hash; }, set hash(v) { hash = v.startsWith("#") ? v : "#" + v; window.dispatchEvent(new window.Event("hashchange")); }, search: "?preview", href: "http://x/?preview" };
+Object.assign(globalThis, { window, document, location: loc, HTMLElement: window.HTMLElement, Event: window.Event,
+  localStorage: { getItem(k) { return store[k] ?? null; }, setItem(k, v) { store[k] = v; }, removeItem(k) { delete store[k]; } }, sessionStorage: { getItem() { return null; }, setItem() {}, removeItem() {} },
+  scrollTo() {}, matchMedia: () => ({ matches: false, addEventListener() {} }), requestAnimationFrame: (f) => setTimeout(f, 0) });
+window.location = loc; window.scrollTo = () => {};
+document.getElementById = function (id) { return document.querySelector("#" + String(id).replace(/([^a-zA-Z0-9_-])/g, "\\$1")); };
+window.HTMLElement.prototype.scrollIntoView = function () {};
+const IP = Object.getPrototypeOf(document.createElement("input"));
+Object.defineProperty(IP, "checked", { configurable: true, get() { return this.hasAttribute("checked"); }, set(v) { v ? this.setAttribute("checked", "") : this.removeAttribute("checked"); } });
+const SP = Object.getPrototypeOf(document.createElement("select"));
+Object.defineProperty(SP, "value", { configurable: true, get() { const o = this.querySelector("option[selected]") || this.querySelector("option"); return o ? (o.getAttribute("value") ?? o.textContent) : ""; } });
+const pick = (sel, val) => sel.querySelectorAll("option").forEach((o) => ((o.getAttribute("value") ?? o.textContent) === val ? o.setAttribute("selected", "") : o.removeAttribute("selected")));
+process.on("unhandledRejection", (e) => errs.push("rej " + (e.stack || e)));
+console.error = (...a) => errs.push("console " + a.map(String).join(" "));
+await import(root + "/js/app.js");
+const B = await import(root + "/js/backend-preview.js");
+const FP = Object.getPrototypeOf(document.createElement("form"));
+Object.defineProperty(FP, "elements", { configurable: true, get() { const f = this; return new Proxy({}, { get: (_, k) => f.querySelector(`[name="${String(k)}"]`) }); } });
+const dlg = document.getElementById("dlg");
+dlg.showModal = function () { setTimeout(() => { if (this.querySelector('form[method="dialog"]')) { this.returnValue = "yes"; this.dispatchEvent(new window.Event("close")); } }, 10); };
+dlg.close = function () { this.dispatchEvent(new window.Event("close")); };
+const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+await wait(400);
+const main = () => document.getElementById("main");
+const txt = () => main().textContent.replace(/\s+/g, " ");
+const chk = (h) => { if (/Something went wrong/.test(txt())) errs.push(h + " page error: " + txt().slice(0, 300)); };
+const fire = (el) => el.dispatchEvent(new window.Event("change", { bubbles: true }));
+const calls = [];
+globalThis.fetch = async (url, opt = {}) => {
+  url = String(url); const body = opt.body ? String(opt.body) : ""; calls.push({ url, body });
+  const J = (s, d) => ({ ok: s < 300, status: s, json: async () => d });
+  const answer = (schema) => { const o = {}; for (const k of Object.keys(schema?.properties || { text: 1 })) o[k] = `AI text for ${k}`; return JSON.stringify(o); };
+  if (url.endsWith("/ask")) return J(200, { text: answer(JSON.parse(body).schema) });
+  if (url.includes("api.anthropic.com")) return J(200, { content: [{ type: "text", text: answer(JSON.parse(body).output_config?.format?.schema) }], stop_reason: "end_turn" });
+  if (url.includes("api.openai.com")) return J(200, { output: [{ type: "message", content: [{ type: "output_text", text: answer({ properties: { text: 1 } }) }] }], status: "completed" });
+  if (url.includes("generativelanguage.googleapis.com")) return J(200, { candidates: [{ content: { parts: [{ text: answer({ properties: { text: 1 } }) }] }, finishReason: "STOP" }] });
+  return J(404, { error: "Not found." });
+};
+const sub = (form) => form.dispatchEvent(new window.Event("submit", { bubbles: true, cancelable: true }));
+const inp = (el, v) => { el.value = v; el.dispatchEvent(new window.Event("input", { bubbles: true })); };
+const ok = (c, m) => { if (!c) errs.push("FAIL " + m); };
+const as = async (uid) => { B.previewSwitch(uid); await wait(900); };
+const go = async (h) => { loc.hash = h; await wait(700); chk(h); };
+const act = async (sel, root = document) => { const el = root.querySelector(sel); ok(el, "no element " + sel); el?.click(); await wait(600); };
+const setFiles = (el, files) => Object.defineProperty(el, "files", { configurable: true, value: files });
+
+// ---- Formations & set pieces tab, danger zones, and Individual or team (15 Dec 2026) ----
+document.elementFromPoint = () => globalThis.__under || null;
+const ptr = (el, type, id = 1) => { const e = new window.Event(type, { bubbles: true, cancelable: true }); e.pointerId = id; e.clientX = 5; e.clientY = 5; (el || document).dispatchEvent(e); };
+await as("u-coach2");
+await go("#shape-t1");
+ok(document.querySelector("nav.tabs a.on")?.textContent.trim() === "Formations & set pieces", "shape tab on");
+ok(main().querySelector("article.lineup"), "lineup on shape tab");
+ok(!main().querySelector(".dz-view"), "no danger zone box before the coach sets zones");
+ok(!main().querySelector("svg[data-pitch=view] .dz"), "no zones drawn yet");
+await go("#planedit-t1");
+const dzBox = () => main().querySelector("#dz-ed");
+ok(dzBox() && !dzBox().querySelector("svg"), "editor has the danger zone box, painter closed");
+const info = dzBox().querySelector('[data-action="dzHelp"]'), help = dzBox().querySelector(".dz-help");
+ok(help.hidden, "help starts closed"); info.click(); await wait(50);
+ok(!help.hidden && info.getAttribute("aria-expanded") === "true" && /Red, stop and think/.test(help.textContent) && /U8 to U11/.test(help.textContent), "i opens the help");
+const cb = dzBox().querySelector('[data-change="dzOn"]'); cb.checked = true; fire(cb); await wait(200);
+const cells = () => [...dzBox().querySelectorAll("svg[data-pitch=dz-ed] [data-dz]")];
+ok(cells().length === 54, "painter has 54 squares: " + cells().length);
+ok(cells().some((r) => r.getAttribute("class") === "dz dz-r") && cells().some((r) => r.getAttribute("class") === "dz dz-a"), "first tick starts from the usual zones");
+ok(dzBox().querySelector('.dz-brush.on[data-c="r"]'), "red brush picked first");
+await act('#dz-ed [data-action="dzBrush"][data-c="a"]');
+ok(dzBox().querySelector('.dz-brush.on[data-c="a"]'), "amber brush picked");
+const sq = cells().find((r) => r.dataset.dz === "40"); globalThis.__under = sq;
+ptr(sq, "pointerdown"); globalThis.__under = cells().find((r) => r.dataset.dz === "41"); ptr(document, "pointermove"); ptr(document, "pointerup"); await wait(200);
+ok(cells().find((r) => r.dataset.dz === "40").getAttribute("class") === "dz dz-a" && cells().find((r) => r.dataset.dz === "41").getAttribute("class") === "dz dz-a", "tap and drag paint amber");
+const part2 = main().querySelector('.part-save[data-part="forms"]');
+ok(/not saved/.test(part2.textContent), "part 2 shows unsaved: " + part2.textContent.trim());
+await act('[data-action="savePart"][data-part="forms"]'); await wait(600);
+let plan = await B.getPlan("t1");
+ok(plan.danger?.on === true && plan.danger.grid.length === 54 && plan.danger.grid[40] === "a" && plan.danger.grid[0] === "a" && plan.danger.grid[2] === "r", "saved zones: " + JSON.stringify(plan.danger));
+// Make it all green, then the usual zones again
+await act('#dz-ed [data-action="dzClear"]'); ok(!cells().some((r) => /dz-[ra]/.test(r.getAttribute("class"))), "all green");
+await act('#dz-ed [data-action="dzUsual"]'); ok(cells().filter((r) => /dz-r/.test(r.getAttribute("class"))).length === 8, "usual zones: 8 red squares");
+await act('[data-action="cancelPlan"]');
+await go("#shape-t1");
+const dzv = main().querySelector(".dz-view");
+ok(dzv, "team view shows the danger zone tick box");
+ok(dzv?.querySelector('[data-change="dzShow"]')?.checked, "shown by default");
+ok(main().querySelectorAll("svg[data-pitch=view] .dz").length > 0, "zones drawn on the team pitch");
+ok(main().querySelector("svg[data-pitch=view] .dz-layer + .ln, svg[data-pitch=view] .dz-layer ~ .cell"), "zones under the lines and squares");
+ok(dzv.querySelector(".dz-legend"), "legend shown");
+const vInfo = dzv.querySelector('[data-action="dzHelp"]'); vInfo.click(); await wait(50);
+ok(!dzv.querySelector(".dz-help").hidden, "i opens help in team view");
+const show = dzv.querySelector('[data-change="dzShow"]'); show.checked = false; fire(show); await wait(300);
+ok(main().querySelectorAll("svg[data-pitch=view] .dz").length === 0 && store["lusc.dzShow.t1"] === "0", "hide zones");
+ok(main().querySelector(".dz-view") && !main().querySelector('.dz-view [data-change="dzShow"]').checked, "tick box stays to bring them back");
+await go("#home"); await go("#shape-t1");
+ok(main().querySelectorAll("svg[data-pitch=view] .dz").length === 0, "hide remembered on this device");
+const show2 = main().querySelector('[data-change="dzShow"]'); show2.checked = true; fire(show2); await wait(300);
+ok(main().querySelectorAll("svg[data-pitch=view] .dz").length > 0, "show again");
+// a parent of the team sees the zones too
+await as("u-parent"); await go("#shape-t1");
+ok(main().querySelector(".dz-view"), "parent sees the zone tick box");
+// Team Foundations no longer has the lineup
+await go("#plan-t1");
+ok(!main().querySelector("article.lineup"), "no lineup on Team Foundations");
+// Edit from the shape tab comes back to the shape tab
+await as("u-coach2"); await go("#shape-t1"); await go("#planedit-t1");
+ok(main().querySelector('[data-action="cancelPlan"]').getAttribute("href") === "#shape-t1", "Close goes back to the shape tab");
+// Turning zones off keeps the picture for later and hides it for everyone
+const cb2 = main().querySelector('#dz-ed [data-change="dzOn"]'); cb2.checked = false; fire(cb2); await wait(200);
+await act('[data-action="savePart"][data-part="forms"]'); await wait(600);
+plan = await B.getPlan("t1");
+ok(plan.danger?.on === false && /r/.test(plan.danger.grid), "off keeps the zones: " + JSON.stringify(plan.danger));
+await act('[data-action="cancelPlan"]'); await go("#shape-t1");
+ok(!main().querySelector(".dz-view") && !main().querySelector("svg[data-pitch=view] .dz"), "off hides zones on the team view");
+
+// ---- Individual or team ----
+await go("#skills");
+const seg = main().querySelector(".vl-who");
+ok(seg && [...seg.querySelectorAll("button")].map((b) => b.textContent.trim()).join("|") === "Anyone|👤 Individual|👥 Team", "filter buttons: " + seg?.textContent);
+const chips = [...main().querySelectorAll(".vc-who")];
+ok(chips.length > 0, "cards show the label");
+await act('.vl-who [data-who="team"]');
+let cards = [...main().querySelectorAll(".vl-browse .vcard")];
+ok(cards.length && cards.every((c) => c.querySelector(".vc-who.who-team")), "team filter shows team videos only: " + cards.length);
+ok(main().querySelector('.vl-who [data-who="team"]').getAttribute("aria-pressed") === "true", "team pressed");
+await act('.vl-who [data-who="solo"]');
+cards = [...main().querySelectorAll(".vl-browse .vcard")];
+ok(cards.length && cards.every((c) => c.querySelector(".vc-who.who-solo")), "individual filter: " + cards.length);
+await act('.vl-who [data-who=""]');
+// add a video with a label
+await act('[data-action="newVideo"]');
+const vf = document.querySelector('form[data-form="video"]');
+ok(vf?.querySelector('select[name="who"]'), "video form has Individual or team");
+inp(vf.querySelector("[name=url]"), "https://www.youtube.com/watch?v=abcdefghijk"); inp(vf.querySelector("[name=title]"), "Rondo for four");
+pick(vf.querySelector("[name=skill]"), "ballMastery"); pick(vf.querySelector("[name=who]"), "team");
+sub(vf); await wait(700);
+let vids = await B.listVideos(); let mine = vids.find((v) => v.title === "Rondo for four");
+ok(mine?.who === "team", "saved as team even with a solo skill: " + mine?.who);
+// "Not set" goes back to the usual for the skill
+await go("#skills");
+await act(`[data-action="watch"][data-id="${mine.id}"]`);
+await act(`[data-action="editVideo"][data-id="${mine.id}"]`);
+const ef = document.querySelector('form[data-form="video"]');
+ok(ef.querySelector('[name=who]').value === "team", "edit form keeps team");
+pick(ef.querySelector("[name=who]"), ""); sub(ef); await wait(700);
+vids = await B.listVideos(); mine = vids.find((v) => v.title === "Rondo for four");
+ok(mine && !mine.who, "not set clears it: " + JSON.stringify(mine?.who));
+console.log(errs.length ? "dangerzones FAIL\n" + errs.join("\n") : "dangerzones: all passed");
+process.exit(0);
