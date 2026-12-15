@@ -84,7 +84,7 @@ if (card) {
   ok(!card.querySelector(".formation ~ .sec-videos:not(.lineup-videos)"), "no videos near the top");
   ok(!card.querySelector("#phase-note .links"), "no videos in the ball position note");
   console.log("videos block:", card.querySelector("#lineup-videos").textContent.trim().slice(0, 120));
-  ok(card.querySelector(".pitch-side > .pitch-wrap + .role-filter"), "filter sits to the right of the pitch");
+  ok(card.querySelector(".pitch-side > .pitch-wrap + .pitch-aside > .role-filter"), "filter sits to the right of the pitch");
   const items = [...card.querySelectorAll(".role-filter .rf-chip")];
   ok(items.length && items.every((b) => /--rf:#[0-9a-f]{6}/.test(b.getAttribute("style") || "")), "each tick box has a colour");
   ok(card.querySelector(".role-filter .rf-chips + .rf-clear"), "Clear filter under the list");
