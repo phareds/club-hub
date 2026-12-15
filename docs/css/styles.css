@@ -1053,3 +1053,22 @@ svg[data-pitch="dz-ed"] *:not(.dz) { pointer-events: none; }
 .vl-tools { flex-wrap: wrap; }
 .watch-tags .vc-who { text-transform: none; letter-spacing: 0; }
 .vl-tools { flex-wrap: wrap; }
+
+/* Danger zones panel under Filter positions on the team view (15 Dec 2026) */
+.pitch-aside { display: grid; gap: 12px; align-content: start; position: sticky; top: 12px; }
+.pitch-aside .role-filter { position: static; }
+.dz-view { margin: 0; padding: 12px 12px 10px; border: 1px solid #dde3ec; border-radius: 14px; background: #fff; text-align: left; }
+.dz-view .dz-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 8px; }
+.dz-view .dz-title { font-weight: 700; font-size: .95rem; color: #1f2a3a; }
+.dz-view label.check { font-weight: 500; font-size: .92rem; align-items: center; gap: 10px; }
+.dz-view .check input { margin-top: 0; }
+.dz-box button.info-btn { flex: 0 0 auto; width: 20px; height: 20px; min-width: 0; min-height: 0; padding: 0; border-radius: 50%; border: 1.5px solid #3a6fd8; font: italic 700 12px/1 Georgia, serif; }
+.dz-box button.info-btn[aria-expanded="true"] { background: #3a6fd8; color: #fff; }
+.dz-view .dz-legend { display: grid; gap: 4px; list-style: none; margin: 8px 0 0; padding: 0; font-size: .85rem; color: #2b3442; }
+.dz-view .dz-legend li { display: flex; align-items: center; gap: 8px; }
+.dz-view .dz-legend .dz-dot { width: 12px; height: 12px; margin: 0; }
+.dz-view .dz-help { font-size: .82rem; padding: .6rem .7rem; }
+.dz-view .dz-help h4 { font-size: .9rem; }
+@media (max-width: 720px) {
+  .pitch-side .pitch-aside { order: -1; position: static; }
+}
