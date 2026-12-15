@@ -184,7 +184,43 @@ function handlesSVG(p) {
 // players: [{key, abbr, xy, zone?:[x1,y1,x2,y2]}]; ball/target: [x,y] or null
 // grid: squares across (3 or 4) to draw the ball grid; cell: the square the ball is in.
 // handles: draw corner handles on the selected player's area (coach editing).
-export function pitchSVG({ id, players, ball, target, half = "full", editable = false, tap = false, selected = null, showZones = true, grid = 0, cell = null, done = [], handles = false, ballDrag = false, kids = false, label = "Pitch diagram", dim = [] }) {
+// ---- danger zones: red, amber and green areas of the pitch ----
+// The pitch is split into DZ_COLS x DZ_ROWS squares. Row 0 is at our own goal (the bottom of the picture),
+// so the zones stay with our end whichever way the drawing is read. Each square is g (green), a (amber) or r (red).
+export const DZ_COLS = 6, DZ_ROWS = 9, DZ_CELLS = DZ_COLS * DZ_ROWS;
+export const dzBlank = () => "g".repeat(DZ_CELLS);
+export const dzClean = (grid) => {
+  const s = typeof grid === "string" ? grid : "";
+  return s.length === DZ_CELLS && /^[gar]+$/.test(s) ? s : dzBlank();
+};
+// A usual starting point: red in front of our goal, amber on our flanks and across the rest of our defensive third.
+export function dzUsual() {
+  const g = dzBlank().split("");
+  for (let c = 0; c < DZ_COLS; c++) {
+    g[c] = g[DZ_COLS + c] = c === 0 || c === DZ_COLS - 1 ? "a" : "r";
+    g[2 * DZ_COLS + c] = "a";
+  }
+  return g.join("");
+}
+const dzGeom = (r, c) => {
+  const x1 = Math.max(1, X((c * 100) / DZ_COLS)), x2 = Math.min(67, X(((c + 1) * 100) / DZ_COLS));
+  const yTop = Math.max(1, Y(((r + 1) * 100) / DZ_ROWS)), yBot = Math.min(104, Y((r * 100) / DZ_ROWS));
+  return { x: r1(x1), y: r1(yTop), w: r1(x2 - x1), h: r1(yBot - yTop) };
+};
+// paint: the squares can be painted (the editor), so green ones are drawn too, as see-through targets.
+export function dangerSVG(grid, paint = false) {
+  const g = dzClean(grid);
+  let out = "";
+  for (let r = 0; r < DZ_ROWS; r++) for (let c = 0; c < DZ_COLS; c++) {
+    const v = g[r * DZ_COLS + c];
+    if (v === "g" && !paint) continue;
+    const b = dzGeom(r, c);
+    out += `<rect class="dz dz-${v}" ${paint ? `data-dz="${r * DZ_COLS + c}"` : ""} x="${b.x}" y="${b.y}" width="${b.w}" height="${b.h}"/>`;
+  }
+  return `<g class="dz-layer${paint ? " paint" : ""}">${out}</g>`;
+}
+
+export function pitchSVG({ id, players, ball, target, half = "full", editable = false, tap = false, selected = null, showZones = true, grid = 0, cell = null, done = [], handles = false, ballDrag = false, kids = false, label = "Pitch diagram", dim = [], danger = "", paint = false }) {
   const vb = half === "top" ? "-1 -4 70 58" : half === "bottom" ? "-1 51 70 58" : "-1 -4 70 113";
   const stripes = Array.from({ length: 10 }, (_, i) => `<rect x="1" y="${1 + i * 10.3}" width="66" height="10.3" class="${i % 2 ? "s2" : "s1"}"/>`).join("");
   const lines = `<rect x="1" y="1" width="66" height="103" class="ln"/>
@@ -213,7 +249,7 @@ export function pitchSVG({ id, players, ball, target, half = "full", editable = 
   const b = ball ? `<g class="pball" ${editable || ballDrag ? `data-drag="ball"` : ""} style="transform:translate(${X(ball[0])}px,${Y(ball[1])}px)"><circle r="2.6" class="hit"/><circle r="1.6"/></g>` : "";
   return `<svg class="pitch${editable ? " editable" : ""}${selected ? " has-sel" : ""}${grid ? " gridded" : ""}" data-pitch="${esc(id)}" data-grid="${grid}" viewBox="${vb}" role="img" aria-label="${esc(label)}">
     <defs><marker id="ah-${esc(id)}" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="ah"/></marker></defs>
-    <rect x="-1" y="-4" width="70" height="113" class="bg"/>${stripes}${lines}${cells}${zones}${arrow}${ppl}${tgt}${b}${sel ? handlesSVG(sel) : ""}</svg>`;
+    <rect x="-1" y="-4" width="70" height="113" class="bg"/>${stripes}${danger || paint ? dangerSVG(danger, paint) : ""}${lines}${cells}${zones}${arrow}${ppl}${tgt}${b}${sel ? handlesSVG(sel) : ""}</svg>`;
 }
 
 function setZone(svg, key, z) {

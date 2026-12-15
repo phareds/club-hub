@@ -18,6 +18,15 @@ export const SKILLS = [
   { key: "fullDrill", label: "Full drill" },
   { key: "fullSession", label: "Full session" },
 ];
+// Individual or team: can one player practise it alone, or does it need two or more?
+// A video the coach hasn't labelled takes the usual answer for its skill, where there is one.
+export const WHO = [
+  { key: "solo", label: "Individual", hint: "One player can practise it alone" },
+  { key: "team", label: "Team", hint: "Needs 2 or more players, good for team training" },
+];
+const WHO_BY_SKILL = { ballMastery: "solo", dribbling: "solo", fitness: "solo", mindset: "solo", motivation: "solo", patterns: "team", formation: "team", fullDrill: "team", fullSession: "team", fun: "team" };
+export const whoOf = (v) => (WHO.some((w) => w.key === v?.who) ? v.who : WHO_BY_SKILL[v?.skill] || "");
+export const whoLabel = (k) => (WHO.find((w) => w.key === k) || {}).label || "";
 export const LEVELS = [
   { key: "beginner", label: "Beginner" },
   { key: "intermediate", label: "Intermediate" },

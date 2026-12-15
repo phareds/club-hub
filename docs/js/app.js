@@ -1,13 +1,13 @@
 // LUSC Club Hub: the whole app in one file. No build step needed.
 import * as cfg from "./config.js";
 import {
-  SKILLS, LEVELS, RATINGS, skillLabel, levelLabel, esc, escLines, safeUrl, platformOf,
+  SKILLS, LEVELS, RATINGS, skillLabel, levelLabel, WHO, whoOf, whoLabel, esc, escLines, safeUrl, platformOf,
   PLATFORM_LABEL, youtubeId, todayStr, mondayOf, prettyDate, videoScore, addDays, needsAccount,
 } from "./util.js";
 import {
   FORMATS, MAX_FORMATIONS, SET_PLAY_TYPES, setPlayType, parseFormation, positionsFor, setPlayPositions,
   gridSize, cellRC, cellKey, ballSpot, cellAt, startCell, rowLabel, cellLabel, cellPositions, okRect,
-  pitchSVG, movePitch, highlightRole, enablePitchDrag,
+  pitchSVG, movePitch, highlightRole, enablePitchDrag, dzBlank, dzClean, dzUsual, DZ_CELLS,
   SET_PIECE_GROUPS, MAX_VARIATIONS, GROUPED_TYPES, mirrorXY, sideOf,
 } from "./pitch.js";
 import { AIM, PILLARS, AWARENESS, HOW_WE_COACH, FOR_PARENTS, LEARN_MORE, PILLAR_OF_SKILL } from "./philosophy.js";
@@ -282,7 +282,8 @@ async function render() {
       if (h !== "notices") S.boardVisit = false;
       if (EX && /^(guide|start|ai-settings|library|prompts|admin|notices|saves|settings|flags)/.test(h)) html = viewExamplesOnly();
       else if (h.startsWith("team-")) html = await viewTeam(h.slice(5));
-      else if (h.startsWith("plan-")) html = await viewPlan(h.slice(5));
+      else if (h.startsWith("plan-")) { S.shapeFrom = null; html = await viewPlan(h.slice(5)); }
+      else if (h.startsWith("shape-")) { S.shapeFrom = h.slice(6); html = await viewShape(h.slice(6)); }
       else if (h.startsWith("planedit-")) html = await viewPlanEdit(h.slice(9));
       else if (h.startsWith("athome-")) html = await viewAtHome(h.slice(7));
       else if (h.startsWith("matches-")) html = await viewMatches(h.slice(8));
@@ -767,7 +768,8 @@ const ytThumb = (id, size = "mqdefault") => `https://i.ytimg.com/vi/${esc(id)}/$
 const isNewVideo = (v) => (v.createdAt?.seconds || 0) * 1000 > Date.now() - NEW_DAYS * 864e5;
 const byTop = (a, b) => videoScore(b) - videoScore(a) || (b.good || 0) - (a.good || 0);
 const byNew = (a, b) => (b.createdAt?.seconds || 0) - (a.createdAt?.seconds || 0);
-const videoSearchText = (v) => [v.title, skillLabel(v.skill), levelLabel(v.level), v.description].join(" ").toLowerCase();
+const videoSearchText = (v) => [v.title, skillLabel(v.skill), levelLabel(v.level), whoLabel(whoOf(v)), v.description].join(" ").toLowerCase();
+const whoChip = (v) => { const w = whoOf(v); return w ? `<span class="vc-who who-${w}" title="${esc(WHO.find((x) => x.key === w).hint)}">${w === "solo" ? "👤" : "👥"} ${esc(whoLabel(w))}</span>` : ""; };
 // Section titles in two weights, like "MOST liked".
 const twoTone = (text) => { const [a, ...rest] = String(text).split(" "); return `<b>${esc(a)}</b>${rest.length ? " " + esc(rest.join(" ")) : ""}`; };
 const playIcon = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.5v13l11-6.5z" fill="currentColor"/></svg>`;
@@ -784,7 +786,7 @@ function videoCard(v) {
     </button>
     <div class="vc-body">
       <h3 class="vc-title"><button data-action="watch" data-id="${esc(v.id)}">${esc(v.title)}</button></h3>
-      <p class="vc-meta"><span>${esc(skillLabel(v.skill))}</span><span class="vc-score" title="${v.good || 0} rated Good">👍 ${v.good || 0}</span>${my ? `<span class="vc-mine">You: ${esc(RATINGS.find((r) => r.key === my)?.label || "")}</span>` : ""}</p>
+      <p class="vc-meta"><span>${esc(skillLabel(v.skill))}</span>${whoChip(v)}<span class="vc-score" title="${v.good || 0} rated Good">👍 ${v.good || 0}</span>${my ? `<span class="vc-mine">You: ${esc(RATINGS.find((r) => r.key === my)?.label || "")}</span>` : ""}</p>
     </div></article>`;
 }
 
@@ -802,7 +804,7 @@ function watchView(v) {
     <button class="watch-close" data-action="closeDialog" aria-label="Close">✕</button>
     <div class="watch-media">${media}</div>
     <div class="watch-body">
-      <p class="watch-tags"><span>${esc(skillLabel(v.skill))}</span><span class="vc-lvl lvl-${esc(v.level)}">${esc(levelLabel(v.level))}</span><span class="badge plat-${p}">${PLATFORM_LABEL[p]}</span></p>
+      <p class="watch-tags"><span>${esc(skillLabel(v.skill))}</span><span class="vc-lvl lvl-${esc(v.level)}">${esc(levelLabel(v.level))}</span>${whoChip(v)}<span class="badge plat-${p}">${PLATFORM_LABEL[p]}</span></p>
       <h2>${esc(v.title)}</h2>
       ${v.description ? `<p class="watch-desc">${escLines(v.description)}</p>` : ""}
       <h4 class="watch-ask">Was this useful for practice?</h4>
@@ -833,7 +835,8 @@ async function viewSkills(skillFromUrl) {
   if (skillFromUrl !== undefined) S.filter.skill = SKILLS.some((s) => s.key === skillFromUrl) ? skillFromUrl : "";
   const f = S.filter, q = (f.q || "").trim().toLowerCase();
   // A video for all levels shows under every level.
-  const pool = S.videos.filter((v) => !f.level || v.level === f.level || v.level === "all");
+  // Individual or team: a video with neither label shows only when the filter is off.
+  const pool = S.videos.filter((v) => (!f.level || v.level === f.level || v.level === "all") && (!f.who || whoOf(v) === f.who));
   const list = pool.filter((v) => !f.skill || v.skill === f.skill).sort(f.sort === "new" ? byNew : byTop);
   const count = (k) => S.videos.filter((v) => v.skill === k).length;
   const skillName = f.skill ? skillLabel(f.skill) : "";
@@ -871,6 +874,8 @@ async function viewSkills(skillFromUrl) {
         <input type="search" data-vsearch placeholder="Search videos" aria-label="Search videos" value="${esc(f.q || "")}" autocomplete="off"></label>
       <div class="vl-seg" role="group" aria-label="Level">${[{ key: "", label: "Any level" }, ...LEVELS.filter((l) => l.key !== "all")].map((l) =>
         `<button data-action="vLevel" data-level="${l.key}" class="${(f.level || "") === l.key ? "on" : ""}" aria-pressed="${(f.level || "") === l.key}">${esc(l.label)}</button>`).join("")}</div>
+      <div class="vl-seg vl-who" role="group" aria-label="Individual or team">${[{ key: "", label: "Anyone" }, ...WHO].map((w) =>
+        `<button data-action="vWho" data-who="${w.key}" class="${(f.who || "") === w.key ? "on" : ""}" aria-pressed="${(f.who || "") === w.key}" ${w.hint ? `title="${esc(w.hint)}"` : ""}>${w.key === "solo" ? "👤 " : w.key === "team" ? "👥 " : ""}${esc(w.label)}</button>`).join("")}</div>
       <label class="vl-sort">Sort <select data-change="filterSort"><option value="top" ${f.sort !== "new" ? "selected" : ""}>Most liked</option><option value="new" ${f.sort === "new" ? "selected" : ""}>Newest</option></select></label>
     </div>`;
 
@@ -881,7 +886,7 @@ async function viewSkills(skillFromUrl) {
       ${!f.skill ? `<h2 class="vl-h"><b>Search</b> results</h2>` : `<h2 class="vl-h">${twoTone(f.sort === "new" ? "Newest first" : "Most liked first")} <span class="vl-count">${list.length}</span></h2>`}
       <div class="vl-grid">${list.map((v) => videoCard(v).replace("<article ", `<article ${match(v) ? "" : "hidden "}`)).join("")}</div>${none}</div>`;
   const rows = f.skill ? "" : `<div class="vl-browse" ${q ? "hidden" : ""}>
-      ${pool.length ? "" : `<div class="vl-empty"><p>No videos here yet.${isCoach() ? " Tap “Add a video” to add the first one." : ""}</p></div>`}
+      ${pool.length ? "" : `<div class="vl-empty"><p>${f.who || f.level ? "No videos match these filters yet. Try Anyone or Any level." : `No videos here yet.${isCoach() ? " Tap “Add a video” to add the first one." : ""}`}</p></div>`}
       ${videoRow("top", "Most liked", [...pool].sort(byTop).slice(0, 12))}
       ${videoRow("new", "Newest", [...pool].sort(byNew).slice(0, 12))}
       ${SKILLS.map((s) => videoRow(s.key, s.label, pool.filter((v) => v.skill === s.key).sort(f.sort === "new" ? byNew : byTop), s.key)).join("")}
@@ -1639,6 +1644,7 @@ function videoForm(v) {
     <label>Link (${esc(clipSites(true))})<input name="url" type="url" required value="${esc(v.url)}" placeholder="https://…"></label>
     <label>Title<input name="title" required maxlength="120" value="${esc(v.title)}"></label>
     <div class="row wrap"><label>Skill<select name="skill">${skillOptions(v.skill)}</select></label><label>Level<select name="level">${levelOptions(v.level)}</select></label></div>
+    <label>Individual or team<select name="who"><option value="" ${WHO.some((w) => w.key === v.who) ? "" : "selected"}>Not set (uses the usual for its skill)</option>${WHO.map((w) => `<option value="${w.key}" ${v.who === w.key ? "selected" : ""}>${esc(w.label)}: ${esc(w.hint.toLowerCase())}</option>`).join("")}</select></label>
     <label>Tip for parents (optional)<textarea name="description" rows="3" maxlength="500">${esc(v.description)}</textarea></label>
     <p class="err" hidden></p>
     <div class="row end"><button type="button" class="btn ghost" data-action="closeDialog">Cancel</button><button class="btn">Save</button></div>
@@ -1650,7 +1656,7 @@ function videoForm(v) {
 // for every square of the ball grid, where each player stands (p) and the area they cover (z).
 const ABBR_MAX = 4, TEXT_MAX = 4000, ROLE_MAX = 1500, NOTE_MAX = 1000, FORM_NOTE_MAX = 1500, VIDEO_MAX = 10;
 const isObj = (o) => o && typeof o === "object" && !Array.isArray(o);
-const blankPlan = () => ({ message: "", goals: "", parentTips: "", outline: "", months: [], template: false, format: "", formations: [], setPlays: [], videos: [], sectionVideos: {} });
+const blankPlan = () => ({ message: "", goals: "", parentTips: "", outline: "", months: [], template: false, format: "", formations: [], setPlays: [], videos: [], sectionVideos: {}, danger: { on: false, grid: dzBlank() } });
 // Ball positions: tabs the coach sets up for each formation, each with the ball in one square and what each player does there.
 // Up to 3 videos can go with each formation, each ball position and each kind of set piece.
 const MAX_MOMENTS = 8, MOMENT_NOTE_MAX = 600, MOMENT_NAME_MAX = 40, SECTION_VIDEO_MAX = 3;
@@ -1718,6 +1724,7 @@ function normPlan(plan) {
   }
   p.setPlays = (Array.isArray(src.setPlays) ? src.setPlays : []).filter(isObj).map((sp) => ({ ...sp, form: Number.isInteger(sp.form) && sp.form >= 0 && sp.form < p.formations.length ? sp.form : 0 }));
   p.videos = (Array.isArray(src.videos) ? src.videos : []).filter(isObj).map((v) => ({ title: String(v.title || ""), url: String(v.url || "") }));
+  p.danger = { on: src.danger?.on === true, grid: dzClean(src.danger?.grid) };
   p.sectionVideos = {};
   if (isObj(src.sectionVideos)) for (const k of GROUPED_TYPES) if (Array.isArray(src.sectionVideos[k])) p.sectionVideos[k] = normVids(src.sectionVideos[k]);
   return p;
@@ -1746,18 +1753,75 @@ const named = (f, list) => list.map((pos) => ({ ...pos, name: roleNameOf(f, pos)
 const formTitle = (f, i) => f.name.trim() || `Formation ${i + 1}`;
 const doneCells = (f, n) => Object.keys(f.cells).filter((k) => cellRC(k, n) && isObj(f.cells[k]) && (Object.keys(f.cells[k].p || {}).length || Object.keys(f.cells[k].z || {}).length));
 
+// ---- danger zones: the field coloured red, amber and green like traffic lights ----
+// Kept on the plan as { on, grid }: on is the coach's tick box, grid has one letter per square (see pitch.js).
+const dzWanted = (d) => isObj(d) && (d.on === true || /[ar]/.test(dzClean(d.grid)));
+const dzHas = (p) => p.danger?.on === true && /[ar]/.test(p.danger.grid);
+const setDanger = (B, D) => { if (D.danger) B.danger = D.danger; else delete B.danger; };
+const dzShowKey = (teamId) => `lusc.dzShow.${teamId}`;
+function dzShown(teamId) { try { return localStorage.getItem(dzShowKey(teamId)) !== "0"; } catch { return true; } }
+const dzInfoBtn = () => `<button type="button" class="info-btn" data-action="dzHelp" aria-expanded="false" aria-label="What are danger zones?" title="What are danger zones?">i</button>`;
+const dzHelpHTML = () => `<div class="dz-help" hidden>
+    <h4>Danger zones: red, amber and green</h4>
+    <p>Coaches colour the field like traffic lights to help young players decide how much risk to take with the ball. They're used most with U8 to U11, but they suit any age, depending on the team's level.</p>
+    <ul class="dz-list">
+      <li><span class="dz-dot r" aria-hidden="true"></span><span><strong>Red, stop and think.</strong> The area in front of our own goal. If we lose the ball here, the other team can have a shot straight away. Don't dribble or pass across our goal. Play it safely forward or wide, and kick it out if you need to.</span></li>
+      <li><span class="dz-dot a" aria-hidden="true"></span><span><strong>Amber, take care.</strong> Look around before the ball comes to you, know where your space and team-mates are, and pick the safer option.</span></li>
+      <li><span class="dz-dot g" aria-hidden="true"></span><span><strong>Green, go for it.</strong> Losing the ball here won't cost us a goal, so be brave and creative. Dribble, take players on, try a skill or a shot.</span></li>
+    </ul>
+    <p class="fine">The whole field is green unless the coach paints red or amber zones. We attack up the screen, so our goal is at the bottom.</p>
+  </div>`;
+const dzLegend = () => `<span class="dz-legend" aria-hidden="true"><span><i class="dz-dot r"></i>Stop and think</span><span><i class="dz-dot a"></i>Take care</span><span><i class="dz-dot g"></i>Go for it</span></span>`;
+function dzEdHTML() {
+  const d = E.plan.danger, brush = E.dzBrush || "r";
+  const b = (c, label) => `<button type="button" class="dz-brush dz-b-${c} ${brush === c ? "on" : ""}" data-action="dzBrush" data-c="${c}" aria-pressed="${brush === c}"><span class="dz-dot ${c}" aria-hidden="true"></span>${label}</button>`;
+  return `<div class="row between dz-top">
+      <label class="check"><input type="checkbox" data-change="dzOn" ${d.on ? "checked" : ""}> <span><strong>Show danger zones on our field (red, amber, green)</strong><br><span class="fine">Colour the field like traffic lights so players know how much risk to take with the ball.</span></span></label>
+      ${dzInfoBtn()}
+    </div>
+    ${dzHelpHTML()}
+    ${d.on ? `<div class="dz-paint-box stack">
+      <div class="dz-brushes" role="group" aria-label="Paint colour">${b("r", "Red")}${b("a", "Amber")}${b("g", "Green (rub out)")}</div>
+      <p class="fine">Pick a colour, then tap or drag across the field to paint your zones. The field is green unless you paint it. Our goal is at the bottom.</p>
+      <div class="pitch-wrap dz-paint">${pitchSVG({ id: "dz-ed", players: [], ball: null, showZones: false, danger: d.grid, paint: true, label: "Danger zones painter" })}</div>
+      <div class="row wrap"><button type="button" class="btn small ghost" data-action="dzUsual">Start from the usual zones</button><button type="button" class="btn small ghost" data-action="dzClear">Make it all green</button></div>
+    </div>` : ""}`;
+}
+function redrawDz() { const box = document.getElementById("dz-ed"); if (box && E) box.innerHTML = dzEdHTML(); }
+// Paint the squares under the finger or mouse as it moves.
+let dzDrag = null;
+function dzPaintAt(x, y) {
+  const r = document.elementFromPoint(x, y)?.closest?.('svg[data-pitch="dz-ed"] [data-dz]');
+  if (!r || !E) return;
+  const i = +r.dataset.dz, c = E.dzBrush || "r";
+  if (!(i >= 0 && i < DZ_CELLS)) return;
+  const g = dzClean(E.plan.danger.grid).split("");
+  if (g[i] === c) return;
+  g[i] = c; E.plan.danger.grid = g.join("");
+  r.setAttribute("class", `dz dz-${c}`);
+}
+document.addEventListener("pointerdown", (e) => {
+  if (!e.target.closest?.('svg[data-pitch="dz-ed"]')) return;
+  e.preventDefault();
+  dzDrag = e.pointerId;
+  dzPaintAt(e.clientX, e.clientY);
+});
+document.addEventListener("pointermove", (e) => { if (dzDrag === e.pointerId) dzPaintAt(e.clientX, e.clientY); });
+for (const ev of ["pointerup", "pointercancel"]) document.addEventListener(ev, (e) => { if (dzDrag === e.pointerId) { dzDrag = null; if (E) queueParts(); } });
+
 function teamHead(t, tab, actions = "") {
   const coaches = coachesOf(t.id);
   const mine = S.profile.teamId === t.id;
   const tabs = `<nav class="tabs" aria-label="Team pages">
       <a href="#plan-${esc(t.id)}" class="${tab === "plan" ? "on" : ""}">Team Foundations</a>
+      <a href="#shape-${esc(t.id)}" class="${tab === "shape" ? "on" : ""}">Formations &amp; set pieces</a>
       <a href="#team-${esc(t.id)}" class="${tab === "week" ? "on" : ""}">Weekly focus</a>
       ${canSeeLineup(t.id) ? `<a href="#athome-${esc(t.id)}" class="${tab === "home" ? "on" : ""}">Train at home</a>` : ""}
       ${matchesOn() ? `<a href="#matches-${esc(t.id)}" class="${tab === "matches" ? "on" : ""}">Matches</a>` : ""}
       ${ladderOn() ? `<a href="#ladder-${esc(t.id)}" class="${tab === "ladder" ? "on" : ""}">Ladder</a>` : ""}
     </nav>`;
   return banner({
-    photo: tab === "plan" ? PHOTOS.plan : PHOTOS.team,
+    photo: tab === "plan" || tab === "shape" ? PHOTOS.plan : PHOTOS.team,
     eyebrow: `${esc(t.year)} season${t.retired ? " · retired" : ""}${mine ? " · your team" : ""}`,
     title: esc(t.name),
     sub: coaches.length ? `Coach${coaches.length > 1 ? "es" : ""}: ${coaches.map((c) => esc(c.name)).join(", ")}` : "No coach listed yet",
@@ -1791,7 +1855,6 @@ async function viewPlan(teamId) {
   const head = teamHead(t, "plan", editor ? `<a class="btn" href="#planedit-${esc(teamId)}">${plan ? "Edit" : "Write"} Team Foundations</a>` : "");
   if (!plan) return head + `<div class="card"><p class="muted">The Team Foundations haven't been posted yet.${editor ? " Tap “Write Team Foundations” to start it." : ""}</p></div>`;
   const p = normPlan(plan);
-  if (S.planUI.teamId !== teamId) { S.planUI = { teamId, fi: 0, cell: null, role: null, mi: 0 }; S.spUI = {}; }
   const general = [
     p.message ? `<h3>A message from the coaches</h3><p>${escLines(p.message)}</p>` : "",
     p.goals ? `<h3>What we'll work on this season</h3><p>${escLines(p.goals)}</p>` : "",
@@ -1799,21 +1862,40 @@ async function viewPlan(teamId) {
   ].join("");
   const outline = p.outline ? `<h2 class="section">The season, week by week</h2><article class="card plan season-outline"><p>${escLines(p.outline)}</p></article>` : "";
   // The month-by-month plan was removed from the site (Dec 2026). Any months a coach already saved stay in the database, unseen.
-
-  const others = [...new Set(p.setPlays.filter((sp) => !GROUPED_TYPES.includes(sp.type)).map((sp) => sp.type))];
-  const groups = SET_PIECE_GROUPS.map((g) => {
-    const cards = g.types.map(([k, short]) => spCardHTML(p, k, short)).join("");
-    return cards ? `<h3 class="sp-group-title">${esc(g.label)}</h3><div class="setplays">${cards}</div>` : "";
-  }).join("") + (others.length ? `<h3 class="sp-group-title">Other set pieces</h3><div class="setplays">${others.map((k) => spCardHTML(p, k, setPlayType(k).label)).join("")}</div>` : "");
-  const plays = groups ? `<h2 class="section">Set pieces</h2>${groups}` : "";
+  // How we line up and the set pieces have their own tab, Formations & set pieces (#shape-), since Dec 2026.
+  const nPlays = p.setPlays.length;
+  const shapeLink = p.formations.length || nPlays ? `<a class="card plan-sum link-card" href="#shape-${esc(teamId)}">
+      <span class="eyebrow">Formations &amp; set pieces</span>
+      <p>${p.format ? `${esc(p.format)} · ${p.formations.map((f) => esc(f.formation)).join(" / ")}` : "Our set pieces"}${nPlays ? ` · ${nPlays} set ${nPlays > 1 ? "pieces" : "piece"}` : ""}</p>
+      <span class="more">See how we line up →</span></a>` : "";
 
   const videos = p.videos.length ? `<h2 class="section">Videos</h2><article class="card">${linkList(p.videos)}</article>` : "";
 
   const useIt = p.template && isCoach() && editableTeams().some((x) => x.id !== teamId)
     ? `<div class="card template-note row between wrap"><span><span class="badge lib-plan">Template</span> Shared as a Team Foundations template for ${esc(t.year)}.</span><button class="btn small" data-action="useTemplate" data-from="${esc(teamId)}">Use as a starting point</button></div>` : "";
   return `${head}${useIt}
-    ${general ? `<article class="card plan">${general}</article>` : ""}${outline}
-    ${p.formations.length ? `<div id="lineup-wrap">${lineupHTML(p)}</div>` : ""}${plays}${videos}
+    ${general ? `<article class="card plan">${general}</article>` : ""}${outline}${shapeLink}${videos}
+`;
+}
+
+// The Formations & set pieces tab: How we line up (with the danger zones) and the set pieces.
+async function viewShape(teamId) {
+  const t = teamById(teamId);
+  if (!t) return `<div class="card"><h2>Team not found</h2><a href="#teams">See all teams</a></div>`;
+  const { plan } = await ensureTeam(teamId);
+  const editor = canEditTeam(teamId);
+  const head = teamHead(t, "shape", editor ? `<a class="btn" href="#planedit-${esc(teamId)}">Edit formations &amp; set pieces</a>` : "");
+  const p = plan ? normPlan(plan) : null;
+  if (!p || (!p.formations.length && !p.setPlays.length)) return head + `<div class="card"><p class="muted">No formations or set pieces have been posted yet.${editor ? " Tap “Edit formations &amp; set pieces” to add them." : ""}</p></div>`;
+  if (S.planUI.teamId !== teamId) { S.planUI = { teamId, fi: 0, cell: null, role: null, mi: 0 }; S.spUI = {}; }
+  const others = [...new Set(p.setPlays.filter((sp) => !GROUPED_TYPES.includes(sp.type)).map((sp) => sp.type))];
+  const groups = SET_PIECE_GROUPS.map((g) => {
+    const cards = g.types.map(([k, short]) => spCardHTML(p, k, short)).join("");
+    return cards ? `<h3 class="sp-group-title">${esc(g.label)}</h3><div class="setplays">${cards}</div>` : "";
+  }).join("") + (others.length ? `<h3 class="sp-group-title">Other set pieces</h3><div class="setplays">${others.map((k) => spCardHTML(p, k, setPlayType(k).label)).join("")}</div>` : "");
+  const plays = groups ? `<h2 class="section">Set pieces</h2>${groups}` : "";
+  return `${head}
+    ${p.formations.length ? `<div id="lineup-wrap">${lineupHTML(p)}</div>` : ""}${plays}
 `;
 }
 
@@ -1872,6 +1954,7 @@ function lineupHTML(p) {
   const rc = cellRC(ui.cell, n);
   const players = cellPositions(all, f.cells, ui.cell, n); // everyone stays on the pitch; roles not picked are faded
   const sel = positions.find((x) => x.key === ui.role);
+  const dz = dzHas(p), dzOn = dz && dzShown(ui.teamId);
   const tabs = p.formations.length > 1 ? `<div class="form-tabs" role="tablist" aria-label="Formations">${p.formations.map((g, i) =>
     `<button type="button" role="tab" aria-selected="${i === ui.fi}" class="${i === ui.fi ? "on" : ""}" data-action="pickForm" data-i="${i}"><b>${esc(g.formation)}</b> ${esc(formTitle(g, i))}</button>`).join("")}</div>` : "";
   const mTabs = moments.length ? `<div class="var-tabs moment-tabs" role="tablist" aria-label="Ball positions">${moments.map((x, j) =>
@@ -1884,8 +1967,12 @@ function lineupHTML(p) {
       ${f.notes ? `<p>${escLines(f.notes)}</p>` : ""}
       ${mTabs}
       <p class="fine">${moments.length ? "Pick a ball position above, or tap any square, to see where everyone goes and what each player does." : "Tap a square to move the ball there and see where everyone goes."} Tap a player to see the area they cover. We attack up the screen.</p>
+      ${dz ? `<div class="dz-box dz-view">
+        <div class="row wrap dz-top"><label class="check"><input type="checkbox" data-change="dzShow" data-team="${esc(ui.teamId)}" ${dzOn ? "checked" : ""}> <span><strong>Show danger zones</strong></span></label>${dzInfoBtn()}${dzOn ? dzLegend() : ""}</div>
+        ${dzHelpHTML()}
+      </div>` : ""}
       <div class="pitch-side">
-        <div class="pitch-wrap">${pitchSVG({ id: "view", players, ball: ballSpot(n, rc[0], rc[1]), tap: true, selected: ui.role, grid: n, cell: ui.cell, ballDrag: true, label: "Team shape", dim: all.filter((x) => !positions.includes(x)).map((x) => x.key) })}</div>
+        <div class="pitch-wrap">${pitchSVG({ id: "view", players, ball: ballSpot(n, rc[0], rc[1]), tap: true, selected: ui.role, grid: n, cell: ui.cell, ballDrag: true, label: dzOn ? "Team shape, with danger zones" : "Team shape", dim: all.filter((x) => !positions.includes(x)).map((x) => x.key), danger: dzOn ? p.danger.grid : "" })}</div>
         ${roleFilterHTML(all, ui.teamId, "view")}
       </div>
       <div class="phase-note" id="phase-note">${cellNoteHTML(f, n, ui.cell, m, positions)}</div>
@@ -2168,6 +2255,7 @@ async function viewPlanEdit(teamId) {
         ${vidsEditHTML(`formations.${E.fi}.videos`, f.videos, "Videos for this formation")}
         ${p.formations.length > 1 ? `<div class="row end"><button type="button" class="btn small ghost danger-text" data-action="formRemove">Remove this formation</button></div>` : ""}
       </div>
+      <div class="card inner stack dz-box" id="dz-ed">${dzEdHTML()}</div>
       ${partSaveHTML("forms")}
     </article>
 
@@ -2212,7 +2300,7 @@ async function viewPlanEdit(teamId) {
     </article>
 
     <p class="err" hidden></p>
-    <div class="save-bar"><a class="btn ghost" href="#plan-${esc(teamId)}" data-action="cancelPlan" data-team="${esc(teamId)}">Close</a><button class="btn">Save everything and close</button></div>
+    <div class="save-bar"><a class="btn ghost" href="#${S.shapeFrom === teamId ? "shape" : "plan"}-${esc(teamId)}" data-action="cancelPlan" data-team="${esc(teamId)}">Close</a><button class="btn">Save everything and close</button></div>
   </form>`;
 }
 
@@ -2398,6 +2486,7 @@ function cleanPlan(p, lenient = false) {
     message: txt(p.message, TEXT_MAX), goals: txt(p.goals, TEXT_MAX), parentTips: txt(p.parentTips, TEXT_MAX), outline: txt(p.outline, TEXT_MAX), months,
     template: p.template === true, format: p.format, formations, setPlays, videos,
     ...(Object.keys(sectionVideos).length ? { sectionVideos } : {}),
+    ...(dzWanted(p.danger) ? { danger: { on: p.danger.on === true, grid: dzClean(p.danger.grid) } } : {}),
   };
 }
 
@@ -2419,7 +2508,7 @@ const roleLabels = (f) => Object.fromEntries(Object.entries(f.roles).filter(([, 
 function partView(c, kids, part) {
   switch (part) {
     case "season": return [c.message, c.goals, c.parentTips, c.outline, c.months, c.template];
-    case "forms": return [c.format, c.formations.map((f) => [f.name, f.formation, f.notes, f.videos])];
+    case "forms": return [c.format, c.formations.map((f) => [f.name, f.formation, f.notes, f.videos]), c.danger || null];
     case "shape": return [c.formations.map((f) => [f.cells, f.rowNotes, roleLabels(f), f.moments]), kids];
     case "roles": return c.formations.map((f) => f.roles);
     case "sp": return [c.setPlays, c.sectionVideos || {}];
@@ -2460,10 +2549,12 @@ function mergePart(part, d) {
   else if (part === "forms" && !same) {
     // A new match format or formation changes where every player stands, so parts 2 to 5 go together.
     B.format = D.format; B.formations = D.formations; B.setPlays = D.setPlays; B.sectionVideos = D.sectionVideos; kids = d.kids; together = true;
+    setDanger(B, D);
   } else if (!same) {
     throw new Error("The formation in part 2 has changed and isn't saved yet. Save part 2 first.");
   } else if (part === "forms") {
     B.formations.forEach((f, i) => { f.name = D.formations[i].name; f.notes = D.formations[i].notes; f.videos = D.formations[i].videos; });
+    setDanger(B, D);
   } else if (part === "shape") {
     B.formations.forEach((f, i) => {
       const df = D.formations[i];
@@ -2812,6 +2903,7 @@ const actions = {
     S.filter.q = "";
     render().then(() => { const bar = document.querySelector(".vl-bar"); if (bar && bar.getBoundingClientRect().top < 0) bar.scrollIntoView({ block: "start" }); });
   },
+  vWho: (el) => { S.filter.who = WHO.some((w) => w.key === el.dataset.who) ? el.dataset.who : ""; renderKeepRows(); },
   vLevel: (el) => { S.filter.level = LEVELS.some((l) => l.key === el.dataset.level) ? el.dataset.level : ""; renderKeepRows(); },
   vScroll: (el) => {
     const t = el.closest(".vl-row")?.querySelector(".vl-track"); if (!t) return;
@@ -2936,6 +3028,13 @@ const actions = {
   },
   addLinkRow: () => document.getElementById("link-rows").insertAdjacentHTML("beforeend", linkRow()),
   removeLinkRow: (el) => el.closest(".link-row").remove(),
+  dzHelp: (el) => {
+    const box = el.closest(".dz-box"), help = box?.querySelector(".dz-help"); if (!help) return;
+    help.hidden = !help.hidden; el.setAttribute("aria-expanded", String(!help.hidden));
+  },
+  dzBrush: (el) => { if (!E) return; E.dzBrush = el.dataset.c; document.querySelectorAll("#dz-ed .dz-brush").forEach((b) => { const on = b === el; b.classList.toggle("on", on); b.setAttribute("aria-pressed", String(on)); }); },
+  dzUsual: () => { if (!E) return; E.plan.danger.grid = dzUsual(); redrawDz(); queueParts(); },
+  dzClear: () => { if (!E) return; E.plan.danger.grid = dzBlank(); redrawDz(); queueParts(); },
   roleFilter: (el) => {
     const team = el.dataset.team || "", a = el.dataset.abbr || "", list = rolePicks(team);
     setRolePicks(team, !a ? [] : list.includes(a) ? list.filter((x) => x !== a) : [...list, a]);
@@ -3131,7 +3230,7 @@ const actions = {
   savePart: (el) => savePlanPart(el.dataset.part),
   cancelPlan: async (el) => {
     if (planHasUnsaved() && !(await confirmBox("Some changes aren't saved yet. Leave without saving them?", "Leave without saving"))) return;
-    E = null; const back = S.guideFrom === el.dataset.team; S.guideFrom = null; location.hash = back ? `#guide-${el.dataset.team}` : `#plan-${el.dataset.team}`; },
+    E = null; const back = S.guideFrom === el.dataset.team; S.guideFrom = null; location.hash = back ? `#guide-${el.dataset.team}` : `#${S.shapeFrom === el.dataset.team ? "shape" : "plan"}-${el.dataset.team}`; },
   newVideo: () => openDialog(videoForm()),
   newPlaylist: () => { S.pl = null; openDialog(playlistFindForm()); },
   plAI: async (el) => {
@@ -3326,6 +3425,14 @@ const changes = {
   filterLevel: (el) => { S.filter.level = el.value; render(); },
   filterSort: (el) => { S.filter.sort = el.value; render(); },
   planTemplate: (el) => { if (E) E.plan.template = el.checked; },
+  dzOn: (el) => {
+    if (!E) return;
+    E.plan.danger.on = el.checked;
+    // A first tick starts from the usual zones, so the coach has something to change rather than a blank field.
+    if (el.checked && !/[ar]/.test(E.plan.danger.grid)) E.plan.danger.grid = dzUsual();
+    redrawDz(); queueParts();
+  },
+  dzShow: (el) => { try { localStorage.setItem(dzShowKey(el.dataset.team), el.checked ? "1" : "0"); } catch {} redrawLineup(); },
   planFormat: (el) => {
     if (!E || !FORMATS[el.value]) return;
     E.plan.format = el.value;
@@ -3440,7 +3547,7 @@ const forms = {
     S.tpl = {};
     delete S.teamCache[teamId]; E = null;
     const back = S.guideFrom === teamId; S.guideFrom = null;
-    location.hash = back ? `#guide-${teamId}` : `#plan-${teamId}`; toast("Team Foundations saved");
+    location.hash = back ? `#guide-${teamId}` : `#${S.shapeFrom === teamId ? "shape" : "plan"}-${teamId}`; toast("Team Foundations saved");
   },
   starter: async (f) => {
     const v = (n) => f.querySelector(`[name="${n}"]`);
@@ -3619,7 +3726,7 @@ const forms = {
     const url = safeUrl(f.elements["url"].value);
     if (!url) throw new Error("The link needs to start with https://");
     checkOpenLinks([url]);
-    await B.saveVideo(f.dataset.id || null, { title: f.elements["title"].value.trim(), url, skill: f.elements["skill"].value, level: f.elements["level"].value, description: f.elements["description"].value.trim() });
+    await B.saveVideo(f.dataset.id || null, { title: f.elements["title"].value.trim(), url, skill: f.elements["skill"].value, level: f.elements["level"].value, who: f.elements["who"].value, description: f.elements["description"].value.trim() });
     S.videos = null; closeDialog(); toast("Video saved");
   },
 };

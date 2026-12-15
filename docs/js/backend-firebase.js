@@ -266,6 +266,9 @@ export async function saveHome(teamId, id, data) {
 export const deleteHome = (teamId, id) => F.deleteDoc(F.doc(db, "teams", teamId, "home", id));
 
 // ---------- skills library & ratings (private: club members only) ----------
+// Individual or team, kept only when the coach picked one.
+const WHO_KEYS = ["solo", "team"];
+const whoPart = (v) => (WHO_KEYS.includes(v.who) ? { who: v.who } : {});
 export async function listVideos() {
   const [list, stats] = await Promise.all([
     F.getDocs(F.collection(db, "videos")).then(toList),
@@ -274,16 +277,16 @@ export async function listVideos() {
   const count = Object.fromEntries(stats.map((s) => [s.id, s]));
   return list.filter((v) => httpsOnly(v.url)).map((v) => ({
     id: v.id, title: String(v.title || ""), url: httpsOnly(v.url), skill: String(v.skill || ""),
-    level: String(v.level || ""), description: String(v.description || ""),
+    level: String(v.level || ""), description: String(v.description || ""), who: WHO_KEYS.includes(v.who) ? v.who : "",
     createdAt: { seconds: v.createdAt?.seconds || 0 },
     good: count[v.id]?.good || 0, ok: count[v.id]?.ok || 0, notUseful: count[v.id]?.notUseful || 0,
   }));
 }
 export async function saveVideo(id, data) {
-  const { title, url, skill, level, description } = data;
+  const { title, url, skill, level, description } = data, who = WHO_KEYS.includes(data.who) ? data.who : "";
   const body = { title, url, skill, level, description };
-  if (id) await F.updateDoc(F.doc(db, "videos", id), body);
-  else await F.addDoc(F.collection(db, "videos"), { ...body, createdAt: F.serverTimestamp() });
+  if (id) await F.updateDoc(F.doc(db, "videos", id), { ...body, who: who || F.deleteField() });
+  else await F.addDoc(F.collection(db, "videos"), { ...body, ...(who ? { who } : {}), createdAt: F.serverTimestamp() });
 }
 export async function deleteVideo(id) {
   const b = F.writeBatch(db);
@@ -310,7 +313,7 @@ export const listFlags = async () => toList(await F.getDocs(F.collection(db, "vi
 export async function listHiddenVideos() {
   return toList(await F.getDocs(F.collection(db, "hiddenVideos"))).map((v) => ({
     id: v.id, title: String(v.title || ""), url: httpsOnly(v.url), skill: String(v.skill || ""), level: String(v.level || ""),
-    description: String(v.description || ""), hiddenAt: { seconds: v.hiddenAt?.seconds || 0 }, hiddenUntil: { seconds: v.hiddenUntil?.seconds || 0 },
+    description: String(v.description || ""), who: WHO_KEYS.includes(v.who) ? v.who : "", hiddenAt: { seconds: v.hiddenAt?.seconds || 0 }, hiddenUntil: { seconds: v.hiddenUntil?.seconds || 0 },
   }));
 }
 // Hide a video from everyone for `days` days (1 to 30). Its ratings are kept for when it comes back.
@@ -319,7 +322,7 @@ export async function hideVideo(id, days) {
   if (!s.exists()) throw new Error("This video isn't in the Skills library any more.");
   const v = s.data(), d = Math.min(30, Math.max(1, Math.round(days)));
   const b = F.writeBatch(db);
-  b.set(F.doc(db, "hiddenVideos", id), { title: v.title, url: v.url, skill: v.skill, level: v.level, description: v.description || "", createdAt: v.createdAt,
+  b.set(F.doc(db, "hiddenVideos", id), { title: v.title, url: v.url, skill: v.skill, level: v.level, description: v.description || "", ...whoPart(v), createdAt: v.createdAt,
     hiddenAt: F.serverTimestamp(), hiddenUntil: F.Timestamp.fromMillis(Date.now() + d * 86400000 - 60000) });
   b.delete(F.doc(db, "videos", id));
   await b.commit();
@@ -330,7 +333,7 @@ export async function reinstateVideo(id, flagIds = []) {
   const h = await F.getDoc(F.doc(db, "hiddenVideos", id));
   if (h.exists()) {
     const v = h.data();
-    b.set(F.doc(db, "videos", id), { title: v.title, url: v.url, skill: v.skill, level: v.level, description: v.description || "", createdAt: v.createdAt });
+    b.set(F.doc(db, "videos", id), { title: v.title, url: v.url, skill: v.skill, level: v.level, description: v.description || "", ...whoPart(v), createdAt: v.createdAt });
     b.delete(F.doc(db, "hiddenVideos", id));
   }
   for (const f of flagIds) b.delete(F.doc(db, "videoFlags", f));

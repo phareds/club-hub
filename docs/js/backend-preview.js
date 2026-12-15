@@ -120,9 +120,9 @@ function sampleData() {
       v1: { title: "Toe taps and sole rolls", url: yt("toe taps sole rolls ball mastery kids"), skill: "ballMastery", level: "beginner", description: "Two minutes a day. Stay on the balls of your feet.", good: 9, ok: 2, notUseful: 0 },
       v2: { title: "Ball mastery: 20 touches challenge", url: yt("ball mastery 20 touches challenge"), skill: "ballMastery", level: "all", description: "Combine inside, outside and sole touches.", good: 5, ok: 3, notUseful: 1 },
       v3: { title: "Laces shot at home", url: yt("how to shoot with laces kids"), skill: "shooting", level: "beginner", description: "Toe pointed down, knee over the ball.", good: 7, ok: 1, notUseful: 0 },
-      v4: { title: "Finishing in the corners", url: yt("finishing drills corners kids soccer"), skill: "shooting", level: "intermediate", description: "Pick a corner before you shoot.", good: 3, ok: 2, notUseful: 2 },
+      v4: { title: "Finishing in the corners", url: yt("finishing drills corners kids soccer"), skill: "shooting", level: "intermediate", who: "team", description: "Pick a corner before you shoot.", good: 3, ok: 2, notUseful: 2 },
       v5: { title: "Volleys for confident players", url: yt("volley technique youth soccer"), skill: "shooting", level: "advanced", description: "", good: 1, ok: 1, notUseful: 0 },
-      v6: { title: "Wall passing", url: yt("wall passing drill kids soccer"), skill: "passing", level: "beginner", description: "A wall or a fence makes the perfect training partner.", good: 6, ok: 0, notUseful: 0 },
+      v6: { title: "Wall passing", url: yt("wall passing drill kids soccer"), skill: "passing", level: "beginner", who: "solo", description: "A wall or a fence makes the perfect training partner.", good: 6, ok: 0, notUseful: 0 },
       v7: { title: "First touch away from pressure", url: yt("first touch drill youth soccer"), skill: "firstTouch", level: "intermediate", description: "", good: 2, ok: 2, notUseful: 0 },
       v8: { title: "Cone dribbling slalom", url: yt("cone dribbling slalom kids"), skill: "dribbling", level: "beginner", description: "Small touches, head up between cones.", good: 4, ok: 1, notUseful: 0 },
       v9: { title: "Keeper: catching the ball (Facebook sample)", url: "https://www.facebook.com/", skill: "goalkeeping", level: "beginner", description: "Make a W with your hands.", good: 0, ok: 1, notUseful: 1 },
@@ -294,6 +294,7 @@ export const playlistSample = ["Toe taps and sole rolls for beginners", "5 dribb
 export const previewPlaylist = async () => delay({ videos: playlistSample.map((v) => ({ ...v })), complete: true });
 export const listVideos = async () => delay(Object.entries(db.videos).map(([id, v]) => ({ id, ...clone(v) })));
 export async function saveVideo(id, data) {
+  data = { ...data, who: ["solo", "team"].includes(data.who) ? data.who : "" };
   if (id) Object.assign(db.videos[id], data);
   else db.videos["v" + nextId++] = { ...clone(data), good: 0, ok: 0, notUseful: 0 };
 }

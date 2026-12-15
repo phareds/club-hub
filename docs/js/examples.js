@@ -3,7 +3,7 @@
 // browser from the club's starter content and the videos already in the Skills library.
 // Players are "Player 1", "Player 2" and so on. There are never any real children's names here.
 import { buildPlan, buildWeeks } from "./starter.js";
-import { positionsFor, parseFormation, gridSize, cellKey } from "./pitch.js";
+import { positionsFor, parseFormation, gridSize, cellKey, dzUsual } from "./pitch.js";
 import { skillLabel, addDays, mondayOf, todayStr } from "./util.js";
 
 export const EXAMPLE_PREFIX = "ex-";
@@ -111,6 +111,8 @@ export function buildExamples(videos = [], { year = new Date().getFullYear(), to
   for (const def of DEFS) {
     out.teams.push({ id: def.id, name: def.name, year, example: true });
     const plan = planFor(def, year, videos);
+    // Danger zones suit the younger teams most, so the U8 and U10 examples show the usual ones.
+    if (def.age !== "U14") plan.danger = { on: true, grid: dzUsual() };
     out.plans[def.id] = plan;
     const raw = buildWeeks(def.age, def.level, first, addDays, { weeks: 10, perWeek: 2, labelOf: skillLabel });
     const wused = new Set();
