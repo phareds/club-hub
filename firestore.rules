@@ -239,8 +239,14 @@ service cloud.firestore {
     }
 
     function validPlan(d) {
-      return d.keys().hasOnly(['message', 'goals', 'parentTips', 'outline', 'months', 'template', 'format', 'formations', 'setPlays', 'videos', 'sectionVideos', 'updatedAt'])
+      return d.keys().hasOnly(['message', 'goals', 'parentTips', 'outline', 'months', 'template', 'format', 'formations', 'setPlays', 'videos', 'sectionVideos', 'danger', 'updatedAt'])
         && d.updatedAt == request.time
+        // danger zones: a tick box and one letter (g, a or r) for each square of the field
+        && d.get('danger', {}) is map
+        && d.get('danger', {}).keys().hasOnly(['on', 'grid'])
+        && d.get('danger', {}).get('on', false) is bool
+        && d.get('danger', {}).get('grid', '') is string
+        && d.get('danger', {}).get('grid', '').size() <= 60
         && d.get('template', false) is bool
         && shortText(d.get('outline', ''), 4000)
         && shortText(d.get('message', ''), 4000)
@@ -295,7 +301,9 @@ service cloud.firestore {
     // ---------- skills library (club members read; approved coaches and the admin add and edit) ----------
     match /videos/{videoId} {
       function validVideo(d) {
-        return d.keys().hasOnly(['title', 'url', 'skill', 'level', 'description', 'createdAt'])
+        return d.keys().hasOnly(['title', 'url', 'skill', 'level', 'description', 'who', 'createdAt'])
+          // who: Individual (solo) or Team, only when the coach picked one
+          && d.get('who', 'solo') in ['solo', 'team']
           && d.title is string && d.title.size() > 0 && d.title.size() <= 120
           && d.url is string && d.url.size() <= 500 && d.url.matches('https://.+')
           && d.skill in skills()
