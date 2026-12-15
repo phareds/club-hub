@@ -1015,15 +1015,15 @@ svg.pitch g.pl.dim text { opacity: .6; }
 
 /* ---- danger zones: red, amber and green areas of the field ---- */
 .pitch .dz { shape-rendering: crispEdges; pointer-events: none; }
-.pitch .dz-r { fill: #e5484d; fill-opacity: .42; }
-.pitch .dz-a { fill: #f5a524; fill-opacity: .42; }
+.pitch .dz-r { fill: #ef3b3b; fill-opacity: .72; }
+.pitch .dz-a { fill: #ffb020; fill-opacity: .7; }
 .pitch .dz-g { fill: transparent; }
 .pitch .dz-layer.paint .dz { pointer-events: all; cursor: crosshair; stroke: rgba(255,255,255,.28); stroke-width: .15; }
 svg[data-pitch="dz-ed"] { touch-action: none; user-select: none; }
 svg[data-pitch="dz-ed"] *:not(.dz) { pointer-events: none; }
 .dz-paint { max-width: 320px; margin: 0 auto; }
 .dz-box .dz-top { align-items: flex-start; gap: .6rem; }
-.dz-box .check { display: flex; gap: .55rem; align-items: flex-start; }
+.dz-box label.check { display: flex; flex-direction: row; gap: .55rem; align-items: flex-start; font-weight: 600; }
 .dz-box .check input { width: 1.15rem; height: 1.15rem; margin-top: .15rem; flex: none; accent-color: #2f7a39; }
 .info-btn { flex: none; width: 1.6rem; height: 1.6rem; border-radius: 50%; border: 1.5px solid currentColor; background: transparent; color: #3a6fd8; font: italic 700 .9rem/1 Georgia, serif; cursor: pointer; padding: 0; display: inline-grid; place-items: center; }
 .info-btn[aria-expanded="true"] { background: #3a6fd8; color: #fff; border-color: #3a6fd8; }
@@ -1033,8 +1033,8 @@ svg[data-pitch="dz-ed"] *:not(.dz) { pointer-events: none; }
 .dz-list { list-style: none; padding: 0; margin: .5rem 0; display: grid; gap: .45rem; }
 .dz-list li { display: flex; gap: .55rem; align-items: flex-start; }
 .dz-dot { display: inline-block; flex: none; width: .9rem; height: .9rem; border-radius: 4px; margin-top: .2rem; }
-.dz-dot.r { background: #e5484d; }
-.dz-dot.a { background: #f5a524; }
+.dz-dot.r { background: #ef3b3b; }
+.dz-dot.a { background: #ffb020; }
 .dz-dot.g { background: #3d8c46; }
 .dz-legend { display: inline-flex; flex-wrap: wrap; gap: .3rem .8rem; font-size: .85rem; color: var(--muted, #5b6470); align-items: center; }
 .dz-legend span { display: inline-flex; gap: .3rem; align-items: center; }
