@@ -1765,13 +1765,20 @@ const dzHelpHTML = () => `<div class="dz-help" hidden>
     <h4>Danger zones: red, amber and green</h4>
     <p>Coaches colour the field like traffic lights to help young players decide how much risk to take with the ball. They're used most with U8 to U11, but they suit any age, depending on the team's level.</p>
     <ul class="dz-list">
-      <li><span class="dz-dot r" aria-hidden="true"></span><span><strong>Red, stop and think.</strong> The area in front of our own goal. If we lose the ball here, the other team can have a shot straight away. Don't dribble or pass across our goal. Play it safely forward or wide, and kick it out if you need to.</span></li>
-      <li><span class="dz-dot a" aria-hidden="true"></span><span><strong>Amber, take care.</strong> Look around before the ball comes to you, know where your space and team-mates are, and pick the safer option.</span></li>
+      <li><span class="dz-dot r" aria-hidden="true"></span><span><strong>Red, danger.</strong> The area in front of our own goal. If we lose the ball here, the other team can have a shot straight away. Don't dribble or pass across our goal. Play it safely forward or wide, and kick it out if you need to.</span></li>
+      <li><span class="dz-dot a" aria-hidden="true"></span><span><strong>Amber, caution.</strong> Look around before the ball comes to you, know where your space and team-mates are, and pick the safer option.</span></li>
       <li><span class="dz-dot g" aria-hidden="true"></span><span><strong>Green, go for it.</strong> Losing the ball here won't cost us a goal, so be brave and creative. Dribble, take players on, try a skill or a shot.</span></li>
     </ul>
     <p class="fine">The whole field is green unless the coach paints red or amber zones. We attack up the screen, so our goal is at the bottom.</p>
   </div>`;
-const dzLegend = () => `<span class="dz-legend" aria-hidden="true"><span><i class="dz-dot r"></i>Stop and think</span><span><i class="dz-dot a"></i>Take care</span><span><i class="dz-dot g"></i>Go for it</span></span>`;
+const dzLegend = () => `<ul class="dz-legend"><li><i class="dz-dot r" aria-hidden="true"></i>Danger</li><li><i class="dz-dot a" aria-hidden="true"></i>Caution</li><li><i class="dz-dot g" aria-hidden="true"></i>Go for it</li></ul>`;
+// The team view's own rounded panel, under Filter positions: a title with a small i, the show tick box and the key.
+const dzViewHTML = (teamId, on) => `<section class="dz-box dz-view" aria-label="Danger zones">
+    <div class="dz-head"><span class="dz-title">Danger zones</span>${dzInfoBtn()}</div>
+    <label class="check"><input type="checkbox" data-change="dzShow" data-team="${esc(teamId)}" ${on ? "checked" : ""}> <span>Show on the field</span></label>
+    ${on ? dzLegend() : ""}
+    ${dzHelpHTML()}
+  </section>`;
 function dzEdHTML() {
   const d = E.plan.danger, brush = E.dzBrush || "r";
   const b = (c, label) => `<button type="button" class="dz-brush dz-b-${c} ${brush === c ? "on" : ""}" data-action="dzBrush" data-c="${c}" aria-pressed="${brush === c}"><span class="dz-dot ${c}" aria-hidden="true"></span>${label}</button>`;
@@ -1781,7 +1788,7 @@ function dzEdHTML() {
     </div>
     ${dzHelpHTML()}
     ${d.on ? `<div class="dz-paint-box stack">
-      <div class="dz-brushes" role="group" aria-label="Paint colour">${b("r", "Red")}${b("a", "Amber")}${b("g", "Green (rub out)")}</div>
+      <div class="dz-brushes" role="group" aria-label="Paint colour">${b("r", "Red: danger")}${b("a", "Amber: caution")}${b("g", "Green: go for it (rub out)")}</div>
       <p class="fine">Pick a colour, then tap or drag across the field to paint your zones. The field is green unless you paint it. Our goal is at the bottom.</p>
       <div class="pitch-wrap dz-paint">${pitchSVG({ id: "dz-ed", players: [], ball: null, showZones: false, danger: d.grid, paint: true, label: "Danger zones painter" })}</div>
       <div class="row wrap"><button type="button" class="btn small ghost" data-action="dzUsual">Start from the usual zones</button><button type="button" class="btn small ghost" data-action="dzClear">Make it all green</button></div>
@@ -1967,13 +1974,12 @@ function lineupHTML(p) {
       ${f.notes ? `<p>${escLines(f.notes)}</p>` : ""}
       ${mTabs}
       <p class="fine">${moments.length ? "Pick a ball position above, or tap any square, to see where everyone goes and what each player does." : "Tap a square to move the ball there and see where everyone goes."} Tap a player to see the area they cover. We attack up the screen.</p>
-      ${dz ? `<div class="dz-box dz-view">
-        <div class="row wrap dz-top"><label class="check"><input type="checkbox" data-change="dzShow" data-team="${esc(ui.teamId)}" ${dzOn ? "checked" : ""}> <span><strong>Show danger zones</strong></span></label>${dzInfoBtn()}${dzOn ? dzLegend() : ""}</div>
-        ${dzHelpHTML()}
-      </div>` : ""}
       <div class="pitch-side">
         <div class="pitch-wrap">${pitchSVG({ id: "view", players, ball: ballSpot(n, rc[0], rc[1]), tap: true, selected: ui.role, grid: n, cell: ui.cell, ballDrag: true, label: dzOn ? "Team shape, with danger zones" : "Team shape", dim: all.filter((x) => !positions.includes(x)).map((x) => x.key), danger: dzOn ? p.danger.grid : "" })}</div>
-        ${roleFilterHTML(all, ui.teamId, "view")}
+        <div class="pitch-aside">
+          ${roleFilterHTML(all, ui.teamId, "view")}
+          ${dz ? dzViewHTML(ui.teamId, dzOn) : ""}
+        </div>
       </div>
       <div class="phase-note" id="phase-note">${cellNoteHTML(f, n, ui.cell, m, positions)}</div>
       <div class="role-chips">${positions.map((x) => `<button type="button" class="role-chip ${x.key === ui.role ? "on" : ""}" data-action="pickRole" data-key="${esc(x.key)}"><b>${esc(x.abbr)}</b> ${esc(x.name)}${x.kid ? ` ${kidTag(x)}` : ""}</button>`).join("")}</div>
