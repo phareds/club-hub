@@ -1012,3 +1012,44 @@ svg.pitch g.pl.dim text { opacity: .6; }
   .hl-item { grid-template-columns: 72px minmax(0, 1fr) auto; }
   .hl-item img, .hl-noimg { width: 72px; }
 }
+
+/* ---- danger zones: red, amber and green areas of the field ---- */
+.pitch .dz { shape-rendering: crispEdges; pointer-events: none; }
+.pitch .dz-r { fill: #e5484d; fill-opacity: .42; }
+.pitch .dz-a { fill: #f5a524; fill-opacity: .42; }
+.pitch .dz-g { fill: transparent; }
+.pitch .dz-layer.paint .dz { pointer-events: all; cursor: crosshair; stroke: rgba(255,255,255,.28); stroke-width: .15; }
+svg[data-pitch="dz-ed"] { touch-action: none; user-select: none; }
+svg[data-pitch="dz-ed"] *:not(.dz) { pointer-events: none; }
+.dz-paint { max-width: 320px; margin: 0 auto; }
+.dz-box .dz-top { align-items: flex-start; gap: .6rem; }
+.dz-box .check { display: flex; gap: .55rem; align-items: flex-start; }
+.dz-box .check input { width: 1.15rem; height: 1.15rem; margin-top: .15rem; flex: none; accent-color: #2f7a39; }
+.info-btn { flex: none; width: 1.6rem; height: 1.6rem; border-radius: 50%; border: 1.5px solid currentColor; background: transparent; color: #3a6fd8; font: italic 700 .9rem/1 Georgia, serif; cursor: pointer; padding: 0; display: inline-grid; place-items: center; }
+.info-btn[aria-expanded="true"] { background: #3a6fd8; color: #fff; border-color: #3a6fd8; }
+.dz-help { background: rgba(58,111,216,.07); border: 1px solid rgba(58,111,216,.25); border-radius: 12px; padding: .8rem 1rem; margin-top: .5rem; }
+.dz-help h4 { margin: 0 0 .35rem; }
+.dz-help p { margin: .3rem 0; }
+.dz-list { list-style: none; padding: 0; margin: .5rem 0; display: grid; gap: .45rem; }
+.dz-list li { display: flex; gap: .55rem; align-items: flex-start; }
+.dz-dot { display: inline-block; flex: none; width: .9rem; height: .9rem; border-radius: 4px; margin-top: .2rem; }
+.dz-dot.r { background: #e5484d; }
+.dz-dot.a { background: #f5a524; }
+.dz-dot.g { background: #3d8c46; }
+.dz-legend { display: inline-flex; flex-wrap: wrap; gap: .3rem .8rem; font-size: .85rem; color: var(--muted, #5b6470); align-items: center; }
+.dz-legend span { display: inline-flex; gap: .3rem; align-items: center; }
+.dz-legend .dz-dot { width: .75rem; height: .75rem; margin: 0; }
+.dz-view { margin: .4rem 0 .6rem; }
+.dz-view .dz-top { align-items: center; }
+.dz-brushes { display: flex; flex-wrap: wrap; gap: .4rem; }
+.dz-brush { display: inline-flex; align-items: center; gap: .4rem; border: 1.5px solid #d6dbe1; background: #fff; border-radius: 999px; padding: .35rem .8rem; font: inherit; font-size: .9rem; cursor: pointer; }
+.dz-brush.on { border-color: #1f2937; box-shadow: 0 0 0 2px rgba(31,41,55,.12); font-weight: 600; }
+.dz-brush .dz-dot { margin: 0; }
+
+/* ---- Skills library: Individual or team ---- */
+.vc-who { display: inline-flex; align-items: center; gap: .2rem; font-size: .78rem; font-weight: 600; border-radius: 999px; padding: .05rem .5rem; white-space: nowrap; }
+.vc-who.who-solo { background: rgba(110,150,255,.22); color: #b9cdff; }
+.vc-who.who-team { background: rgba(40,200,170,.22); color: #9eeadb; }
+.vl-tools { flex-wrap: wrap; }
+.watch-tags .vc-who { text-transform: none; letter-spacing: 0; }
+.vl-tools { flex-wrap: wrap; }
