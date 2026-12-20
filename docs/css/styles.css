@@ -1143,6 +1143,26 @@ svg[data-pitch="dz-ed"] *:not(.dz) { pointer-events: none; }
 .fs-dot.them circle { fill: #8a929b; }
 .fs-dot.ball circle { fill: #fff; stroke: #111; }
 .fs-dot text { font: 2px var(--body); font-weight: 800; fill: #fff; text-anchor: middle; pointer-events: none; }
+/* lines the coach draws on the flat pitch: solid (a pass) or dotted (a run) */
+.fs-pitch.drawing { cursor: crosshair; }
+.fs-pitch.drawing .fs-dot { cursor: crosshair; }
+.fs-arrow { stroke-width: .55; stroke-linecap: round; }
+.fs-arrow.team { opacity: .4; }
+.fs-arrow.sel { stroke: #ffd400; stroke-width: .8; }
+.fs-hit { stroke: transparent; stroke-width: 3.2; cursor: pointer; }
+.fs-pitch.drawing .fs-hit { pointer-events: none; }
+.fs-end { fill: #ffd400; stroke: #111; stroke-width: .35; cursor: grab; touch-action: none; }
+.fs-tools { margin: 2px 0 0; }
+.fs-tool-tip { margin: 0; }
+.fs-lines-box { display: grid; gap: 6px; }
+.fs-line-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.fs-line-list li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 10px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 10px; }
+.fs-line-list li.on { border-color: #ffd400; box-shadow: 0 0 0 1px rgba(255,212,0,.35); }
+.fs-line-list .link-btn { display: inline-flex; align-items: center; gap: 8px; text-decoration: none; color: inherit; font-weight: 600; text-align: left; }
+.fs-line-btns { gap: 6px; flex-wrap: nowrap; }
+.fs-swatch { flex: none; width: 26px; height: 0; border-top: 3px solid currentColor; }
+.fs-swatch.run { border-top-style: dotted; }
+.fs-swatch.dribble { border-top-style: dashed; }
 .fs-part-btns { gap: 6px; }
 .fs-prev { margin-bottom: 6px; }
 @media (prefers-reduced-motion: reduce) { .film-top.in .film-tag, .film-top.in .film-head, .film-top.in .film-sub { animation: none; } }
