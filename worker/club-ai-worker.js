@@ -13,6 +13,9 @@
 //   6. only then asks Claude, and sends the answer back.
 // It reads the words on a public web page (GET /page?url=...) so a coach can bring in a drill from a link,
 // with checks that keep it to public https pages. That doesn't use Club AI requests either.
+// A request can carry up to 4 pictures from the coach (a photo of a drawing, a slide), and a YouTube video's id:
+// then this helper reads a few still pictures YouTube makes from that video, so Claude can look at them too.
+// Pictures can't have children's names taken out, so the website asks coaches to use drawings and diagrams.
 // It also lists the videos in a public or unlisted YouTube playlist (GET /playlist?list=...),
 // so coaches can add a whole playlist to the Skills library. That doesn't use Club AI requests.
 //
@@ -31,9 +34,11 @@
 const HARD_PER_COACH = 500;     // the most a coach's daily limit can be set to (and the limit when none is set and BURST is missing)
 const HARD_PER_DAY = 5000;      // the same for the whole club's daily limit
 const HARD_PER_MONTH = 100000;  // the same for the whole club's monthly limit
-const MAX_INPUT = 8000;      // longest request, in characters
+const MAX_INPUT = 15000;     // longest request, in characters
 const MAX_SCHEMA = 12000;    // longest reply shape, in characters
-const MAX_BODY = 40000;      // biggest request the helper will read, in bytes
+const MAX_BODY = 9000000;    // biggest request the helper will read, in bytes (pictures make it big)
+const MAX_PICS = 4, MAX_PIC_CHARS = 2000000; // pictures from the coach, each in base64
+const PIC_TYPES = ["image/jpeg", "image/png", "image/gif", "image/webp"];
 const DEFAULT_MODEL = "claude-opus-5-5";
 
 const SYSTEM = `You help volunteer coaches at La Trobe University Soccer Club (LUSC), a junior football (soccer) club in Melbourne, Australia.
@@ -130,6 +135,13 @@ export default {
       schema = body.schema;
     }
     const extra = typeof body.system === "string" ? body.system.slice(0, 2000) : "";
+    let pics = [];
+    if (body.pics != null) {
+      if (!Array.isArray(body.pics) || body.pics.length > MAX_PICS || !body.pics.every((p) => p && PIC_TYPES.includes(p.media_type)
+        && typeof p.data === "string" && p.data.length <= MAX_PIC_CHARS && /^[A-Za-z0-9+/]+=*$/.test(p.data))) return no(400, "Those pictures couldn't be sent. Use up to 4 JPEG or PNG pictures.");
+      pics = body.pics.map((p) => ({ media_type: p.media_type, data: p.data }));
+    }
+    const youtube = typeof body.youtube === "string" && /^[A-Za-z0-9_-]{11}$/.test(body.youtube) ? body.youtube : "";
     const maxTokens = schema ? 10000 : 3000;
 
     // No more than a few requests a minute from one person, so a burst can't slip past the daily counts.
@@ -151,6 +163,8 @@ export default {
     try { names = await teamNames(project, token, person, body.teamId); }
     catch { return no(502, "Couldn't check your club account just now. Please try again."); }
     const clean = scrubDeep({ user, extra, schema }, names).value;
+    if (youtube) pics = [...pics, ...(await ytFrames(youtube))];
+    const words = clean.extra ? `Guidance from the Club Hub page:\n${clean.extra}\n\nThe coach's request:\n${clean.user}` : clean.user;
 
     let res, data;
     try {
@@ -162,7 +176,9 @@ export default {
           max_tokens: maxTokens,
           system: SYSTEM,
           // The page's own guidance goes with the request, below the club's rules, not beside them.
-          messages: [{ role: "user", content: clean.extra ? `Guidance from the Club Hub page:\n${clean.extra}\n\nThe coach's request:\n${clean.user}` : clean.user }],
+          messages: [{ role: "user", content: pics.length
+            ? [...pics.map((p) => ({ type: "image", source: { type: "base64", media_type: p.media_type, data: p.data } })), { type: "text", text: words }]
+            : words }],
           output_config: { effort: "medium", ...(clean.schema ? { format: { type: "json_schema", schema: clean.schema } } : {}) },
         }),
       });
@@ -172,6 +188,7 @@ export default {
       if (res.status === 401 || res.status === 403) return no(503, "The club's AI key isn't working. Please tell the club administrator.");
       if (res.status === 429 || res.status === 529) return no(503, "The AI is busy right now. Please try again in a minute.");
       if (res.status === 400 && /credit|billing|balance/i.test(data?.error?.message || "")) return no(503, "The club's AI account is out of credit. Please tell the club administrator.");
+      if (res.status === 400 && pics.length && /image/i.test(data?.error?.message || "")) return no(422, "The AI couldn't read that picture. Try another photo, or a JPEG or PNG.");
       return no(502, "The AI couldn't answer this request. Please try again.");
     }
     if (data.stop_reason === "refusal") return no(422, "The AI declined this request. Try rewording it.");
@@ -180,6 +197,24 @@ export default {
     return reply(200, { text, left: coachDay === null ? null : Math.max(0, coachDay - usedMe - 1) });
   },
 };
+
+// ---------- still pictures of a YouTube video ----------
+// YouTube makes a cover picture and three pictures from through every video. Only these four fixed
+// addresses on YouTube's picture site are read, for at most 5 seconds and 1.5 MB each; any that fail are left out.
+const YT_FRAMES = ["hqdefault", "hq1", "hq2", "hq3"];
+async function ytFrames(id) {
+  const got = await Promise.all(YT_FRAMES.map(async (f) => {
+    try {
+      const r = await fetch(`https://i.ytimg.com/vi/${id}/${f}.jpg`, { redirect: "error", signal: AbortSignal.timeout(5000) });
+      if (!r.ok || !/^image\/jpeg/i.test(r.headers.get("Content-Type") || "")) return null;
+      const b = new Uint8Array(await r.arrayBuffer());
+      if (b.length < 2000 || b.length > 1500000) return null; // YouTube's grey "no picture" image is under 2 KB
+      let s = ""; for (let i = 0; i < b.length; i += 8192) s += String.fromCharCode.apply(null, b.subarray(i, i + 8192));
+      return { media_type: "image/jpeg", data: btoa(s) };
+    } catch { return null; }
+  }));
+  return got.filter(Boolean);
+}
 
 // ---------- YouTube playlists ----------
 const MAX_PLAYLIST = 200;
