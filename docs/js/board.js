@@ -3,7 +3,7 @@
 // x 0 to 100 left to right, y 0 to 64 top to bottom. Players carry only a number, never a name.
 import { esc } from "./util.js";
 
-export const BOARD_MAX = { items: 30, steps: 8, arrows: 16, text: 20000 };
+export const BOARD_MAX = { items: 30, steps: 8, arrows: 16, text: 20000, caption: 140 };
 const W = 100, H = 64;
 export const PITCHES = { grid: "Grid (training area)", half: "Half pitch", full: "Full pitch" };
 export const ITEM_TYPES = {
@@ -46,7 +46,8 @@ export function cleanBoard(raw) {
     for (const [k, p] of Object.entries(s && typeof s.at === "object" && s.at ? s.at : {})) if (seen.has(k) && okXY(p)) at[k] = xy(p);
     const ar = (Array.isArray(s?.ar) ? s.ar : []).filter((a) => a && ARROW_TYPES[a.k] && okXY(a.a) && okXY(a.b))
       .slice(0, BOARD_MAX.arrows).map((a) => ({ k: a.k, a: xy(a.a), b: xy(a.b) }));
-    return { at, ar };
+    const c = typeof s?.c === "string" ? s.c.replace(/\s+/g, " ").trim().slice(0, BOARD_MAX.caption) : "";
+    return c ? { at, ar, c } : { at, ar };
   });
   out.steps = steps.length ? steps : [{ at: {}, ar: [] }];
   return out.items.length || out.steps.some((s) => s.ar.length) ? out : null;
@@ -130,14 +131,24 @@ export function viewerHTML(raw, { label = "Drill diagram" } = {}) {
   const n = b.steps.length;
   return `<div class="bview" data-board="${esc(JSON.stringify(b))}" data-step="0">
     <div class="bview-pic">${boardSVG(b, 0, { label })}</div>
+    ${capHTML(b, 0)}
     ${n > 1 ? `<div class="bview-bar"><button type="button" class="btn small" data-bact="play">▶ Play</button>
       <span class="bsteps">${b.steps.map((_, i) => `<button type="button" class="bstep ${i ? "" : "on"}" data-bact="vstep" data-s="${i}" aria-label="Step ${i + 1}">${i + 1}</button>`).join("")}</span></div>` : ""}
   </div>`;
 }
+// What happens in a step, in words, under the picture. Shown only when the board has words for its steps.
+const hasCaps = (b) => b.steps.some((x) => x.c);
+function capHTML(b, s) {
+  if (!hasCaps(b)) return "";
+  const c = b.steps[s]?.c || "";
+  return `<p class="bview-cap" aria-live="polite">${b.steps.length > 1 ? `<strong>Step ${s + 1}.</strong> ` : ""}${esc(c)}</p>`;
+}
+function showCap(v, b, s) { const p = v.querySelector(".bview-cap"); if (p) p.outerHTML = capHTML(b, s); }
 function viewerShow(v, s) {
   const b = JSON.parse(v.dataset.board);
   v.dataset.step = String(s);
   v.querySelector(".bview-pic").innerHTML = boardSVG(b, s);
+  showCap(v, b, s);
   v.querySelectorAll(".bstep").forEach((x) => x.classList.toggle("on", +x.dataset.s === s));
 }
 
@@ -200,6 +211,7 @@ function editorInner(st) {
       ${n < BOARD_MAX.steps ? `<button type="button" class="btn small ghost" data-bact="addStep" title="Copies this step and moves players and balls along this step's arrows">+ Next step</button>` : ""}
       ${n > 1 ? `<button type="button" class="btn small" data-bact="play">▶ Play</button>` : ""}
     </div>
+    <label class="bed-cap">What happens in step ${st.s + 1} (optional)<input type="text" data-binput="cap" maxlength="${BOARD_MAX.caption}" value="${esc(b.steps[st.s].c || "")}" placeholder="e.g. Red passes to the player in the gate"></label>
     <div class="bed-opts row wrap">
       <label class="inline">Pitch <select data-bchange="pitch">${Object.entries(PITCHES).map(([k, l]) => `<option value="${k}" ${b.p === k ? "selected" : ""}>${l}</option>`).join("")}</select></label>
       <label class="inline check"><input type="checkbox" data-bchange="num" ${b.num ? "checked" : ""}> Number the players</label>
@@ -255,6 +267,15 @@ export function editorDo(box, act, arg = {}) {
     case "step": st.s = clamp(+arg.s || 0, 0, b.steps.length - 1); st.sel = null; break;
     case "pitch": if (PITCHES[arg.value]) { remember(st); b.p = arg.value; } break;
     case "num": remember(st); b.num = !!arg.on; break;
+    case "cap": { // typing: keep the box as it is, so the cursor stays put
+      const c = String(arg.value || "").replace(/\s+/g, " ").trimStart().slice(0, BOARD_MAX.caption);
+      if (c) b.steps[st.s].c = c; else delete b.steps[st.s].c;
+      save(st); return {};
+    }
+    case "load": { // a whole new board, e.g. one the AI drew and the coach chose to use
+      const nb = cleanBoard(arg.board); if (!nb) return { error: "That drawing couldn't be used." };
+      remember(st); st.b = nb; st.s = 0; st.sel = null; st.tool = "move"; break;
+    }
     case "down": {
       const p = xy(arg.p);
       if (st.tool === "move") {
@@ -356,7 +377,9 @@ export function enableBoards(doc = document) {
       if (a === "play") {
         btn.textContent = "■ Stop";
         play(view, () => JSON.parse(view.dataset.board), (s, t) => {
-          view.querySelector(".bview-pic").innerHTML = boardSVG(JSON.parse(view.dataset.board), s, { t });
+          const vb = JSON.parse(view.dataset.board);
+          view.querySelector(".bview-pic").innerHTML = boardSVG(vb, s, { t });
+          if (+view.dataset.capAt !== s) { view.dataset.capAt = String(s); showCap(view, vb, s); }
           view.querySelectorAll(".bstep").forEach((x) => x.classList.toggle("on", +x.dataset.s === s));
         }, (s) => { viewerShow(view, s); btn.textContent = "▶ Play"; });
       }
@@ -376,6 +399,10 @@ export function enableBoards(doc = document) {
     const el = e.target.closest?.("[data-bchange]"), box = el?.closest("[data-board-ed]"); if (!box) return;
     editorDo(box, el.dataset.bchange, { value: el.value, on: el.checked });
   });
+  doc.addEventListener("input", (e) => {
+    const el = e.target.closest?.("[data-binput]"), box = el?.closest("[data-board-ed]"); if (!box) return;
+    editorDo(box, el.dataset.binput, { value: el.value });
+  });
   doc.addEventListener("pointerdown", (e) => {
     const svg = e.target.closest?.("[data-bed-pic] svg"), box = svg?.closest("[data-board-ed]"); if (!box) return;
     e.preventDefault();
@@ -394,4 +421,78 @@ export function enableBoards(doc = document) {
 }
 function hintError(box, msg) {
   const h = box.querySelector(".bed-hint"); if (h) { h.textContent = msg; h.classList.add("err-text"); }
+}
+
+// ---------- a board the AI draws ----------
+// The AI answers in this shape (every field filled in, as the AI companies' JSON modes need).
+// fromAI turns it into a board, keeping only what fits: unknown pieces and positions are left out.
+const num01 = (d) => ({ type: "number", description: d });
+export const AI_BOARD_SCHEMA = {
+  type: "object", additionalProperties: false, required: ["pitch", "numbered", "items", "steps"],
+  description: "The drill drawn on a pitch, step by step.",
+  properties: {
+    pitch: { type: "string", enum: Object.keys(PITCHES), description: "grid for a training area, half for a half pitch with one goal on the right, full for a whole pitch." },
+    numbered: { type: "boolean", description: "true to show numbers on the players." },
+    items: {
+      type: "array", description: `Every player and piece of equipment, up to ${BOARD_MAX.items}.`,
+      items: { type: "object", additionalProperties: false, required: ["id", "type", "sideways"], properties: {
+        id: { type: "string", description: "A short id you choose, used in the steps, e.g. r1, b2, ball1, c4." },
+        type: { type: "string", enum: Object.keys(ITEM_TYPES), description: "a red player, b blue player, n yellow player who plays for both teams, ball, cone, pole or goal." },
+        sideways: { type: "boolean", description: "For a goal: true if it faces up or down the page instead of left or right. false otherwise." },
+      } },
+    },
+    steps: {
+      type: "array", description: `The drill in order, up to ${BOARD_MAX.steps} steps.`,
+      items: { type: "object", additionalProperties: false, required: ["caption", "positions", "arrows"], properties: {
+        caption: { type: "string", description: `What happens in this step, in one short sentence a child understands, up to ${BOARD_MAX.caption} characters.` },
+        positions: {
+          type: "array", description: "Where pieces are at the start of this step. Step 1 lists every item. Later steps list only what moved.",
+          items: { type: "object", additionalProperties: false, required: ["id", "x", "y"], properties: {
+            id: { type: "string", description: "An item's id." }, x: num01("0 (left) to 100 (right)."), y: num01("0 (top) to 64 (bottom)."),
+          } },
+        },
+        arrows: {
+          type: "array", description: `What happens during this step, up to ${BOARD_MAX.arrows}. The next step shows where everyone ends up.`,
+          items: { type: "object", additionalProperties: false, required: ["kind", "fromX", "fromY", "toX", "toY"], properties: {
+            kind: { type: "string", enum: Object.keys(ARROW_TYPES), description: "pass (the ball moves), run (a player moves without the ball) or dribble (a player moves with the ball)." },
+            fromX: num01("Start, 0 to 100."), fromY: num01("Start, 0 to 64."), toX: num01("End, 0 to 100."), toY: num01("End, 0 to 64."),
+          } },
+        },
+      } },
+    },
+  },
+};
+// How to draw, for the AI's instructions.
+export const AI_BOARD_GUIDE = `The drawing is 100 wide and 64 high: x goes from 0 on the left to 100 on the right, y from 0 at the top to 64 at the bottom.
+Pitch "grid" is a training area marked from x 8 to 92 and y 6 to 58. Pitch "half" is a half pitch with its goal on the right at x 97, y 32 and the halfway line on the left. Pitch "full" is a whole pitch with goals at x 2, y 32 and x 98, y 32 and halfway at x 50.
+Use red players for the attackers or the team with the ball, blue for the defenders or the other team, and yellow for a player who plays for both teams. Players carry numbers, never names.
+Keep pieces at least 3 apart so they don't sit on top of each other. Put goals the drill uses as goal items, and mark gates and areas with cones.
+Step 1 places everything. Each step's arrows show what happens next: a pass goes from the passer to where the ball is received, a run or dribble goes from the player to where they finish. In the next step, put the players and the ball where those arrows ended.
+Use 3 to 6 steps for most drills, each with a short caption.`;
+
+// The AI's drawing as a board, or null if there's nothing usable in it.
+export function fromAI(d) {
+  if (!d || typeof d !== "object") return null;
+  const items = [], ids = new Map(), count = {};
+  for (const it of Array.isArray(d.items) ? d.items : []) {
+    if (items.length >= BOARD_MAX.items) break;
+    const t = it?.type, key = String(it?.id || "");
+    if (!ITEM_TYPES[t] || !key || ids.has(key)) continue;
+    const base = t.slice(0, 4), id = `${base}${(count[base] = (count[base] || 0) + 1)}`;
+    ids.set(key, id);
+    items.push(t === "goal" && it.sideways === true ? { i: id, t, r: 90 } : { i: id, t });
+  }
+  const steps = (Array.isArray(d.steps) ? d.steps : []).slice(0, BOARD_MAX.steps).map((s) => {
+    const at = {};
+    for (const p of Array.isArray(s?.positions) ? s.positions : []) { const id = ids.get(String(p?.id || "")); if (id && okXY([p.x, p.y])) at[id] = [p.x, p.y]; }
+    const ar = (Array.isArray(s?.arrows) ? s.arrows : []).map((a) => ({ k: a?.kind, a: [a?.fromX, a?.fromY], b: [a?.toX, a?.toY] }));
+    return { at, ar, c: typeof s?.caption === "string" ? s.caption : "" };
+  });
+  return cleanBoard({ v: 1, p: d.pitch, num: d.numbered === true, items, steps });
+}
+// A board in the AI's shape, so the AI can see a drawing when asked to change it.
+export function toAI(raw) {
+  const b = cleanBoard(raw); if (!b) return null;
+  return { pitch: b.p, numbered: b.num, items: b.items.map((it) => ({ id: it.i, type: it.t, sideways: it.r === 90 })),
+    steps: b.steps.map((s) => ({ caption: s.c || "", positions: Object.entries(s.at).map(([id, [x, y]]) => ({ id, x, y })), arrows: s.ar.map((a) => ({ kind: a.k, fromX: a.a[0], fromY: a.a[1], toX: a.b[0], toY: a.b[1] })) })) };
 }

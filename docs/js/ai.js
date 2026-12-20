@@ -48,8 +48,13 @@ export function activeProvider() {
   if (clubOn()) return "club";
   return PROVIDERS[p] ? p : "claude";
 }
-export const canAsk = () => { const p = activeProvider(); return p === "club" || !!keyFor(p); };
-export const aiName = (p = activeProvider()) => (p === "club" ? "Club AI" : PROVIDERS[p]?.name || "AI");
+// Preview mode only: a made-up answer stands in for the AI, which the preview can't reach.
+let demo = null;
+export const setDemoAI = (fn) => { demo = typeof fn === "function" ? fn : null; };
+const realReady = () => { const p = activeProvider(); return p === "club" || !!keyFor(p); };
+export const demoAI = () => !!demo && !realReady();
+export const canAsk = () => realReady();
+export const aiName = (p = activeProvider()) => (demoAI() ? "the sample AI" : p === "club" ? "Club AI" : PROVIDERS[p]?.name || "AI");
 export const keyFor = (p = activeProvider()) => (PROVIDERS[p] ? load().keys[p] || "" : "");
 export const modelFor = (p = activeProvider()) => (PROVIDERS[p] ? load().models[p] || PROVIDERS[p].model : "");
 export const savedKey = () => keyFor();
@@ -93,18 +98,28 @@ function scrubbed(parts) {
   return r.value;
 }
 
-export async function askAI({ system, user, schema = null, maxTokens = 16000, provider = activeProvider(), teamId = "" }) {
+// pics: pictures for the AI to look at, [{ media_type, data }] with data in base64 (up to 4).
+// video: a YouTube video's id. Club AI and Claude or ChatGPT with the coach's own key look at a few
+// still pictures YouTube makes from the video; Gemini with the coach's own key watches the video itself.
+export const PICS_MAX = 4;
+const PIC_TYPES = ["image/jpeg", "image/png", "image/gif", "image/webp"];
+const okPics = (pics) => (Array.isArray(pics) ? pics : []).filter((p) => p && PIC_TYPES.includes(p.media_type) && typeof p.data === "string" && /^[A-Za-z0-9+/]+=*$/.test(p.data) && p.data.length <= 2000000).slice(0, PICS_MAX);
+export const YT_ID = /^[A-Za-z0-9_-]{11}$/;
+export async function askAI({ system, user, schema = null, maxTokens = 16000, provider = activeProvider(), teamId = "", pics = [], video = "" }) {
   ({ system, user, schema } = scrubbed({ system, user, schema }));
-  if (provider === "club") return askClub({ system, user, schema, teamId });
+  pics = okPics(pics); video = YT_ID.test(String(video || "")) ? video : "";
+  if (demoAI()) return demo({ system, user, schema, pics, video });
+  if (provider === "club") return askClub({ system, user, schema, teamId, pics, video });
   const P = PROVIDERS[provider], apiKey = keyFor(provider), model = modelFor(provider);
   if (!P) throw new Error("Choose an AI in AI settings first.");
   if (!apiKey) throw new Error(`Add your ${P.company} API key in AI settings first.`);
   const run = { claude: askClaude, openai: askOpenAI, gemini: askGemini }[provider];
-  return run({ apiKey, model, system, user, schema, maxTokens, P });
+  if (video && provider !== "gemini") pics = [...pics, ...(await ytFrames(video))].slice(0, PICS_MAX + 4);
+  return run({ apiKey, model, system, user, schema, maxTokens, P, pics, video: provider === "gemini" ? video : "" });
 }
 
 // Club AI: the club's helper checks the coach's sign-in and daily limit, then asks Claude with the club's key.
-async function askClub({ system, user, schema, teamId }) {
+async function askClub({ system, user, schema, teamId, pics = [], video = "" }) {
   if (!clubOn()) throw new Error("Club AI is switched off. Add your own key in AI settings instead.");
   const base = helper();
   const token = await club.getToken();
@@ -112,7 +127,8 @@ async function askClub({ system, user, schema, teamId }) {
   let res;
   try {
     res = await fetch(`${base}/ask`, { method: "POST", headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
-      body: JSON.stringify({ user, system: String(system || "").slice(0, 2000), ...(schema ? { schema } : {}), ...(/^[A-Za-z0-9_-]{1,64}$/.test(String(teamId || "")) ? { teamId } : {}) }) });
+      body: JSON.stringify({ user, system: String(system || "").slice(0, 2000), ...(schema ? { schema } : {}), ...(/^[A-Za-z0-9_-]{1,64}$/.test(String(teamId || "")) ? { teamId } : {}),
+        ...(pics.length ? { pics } : {}), ...(video ? { youtube: video } : {}) }) });
   } catch { throw new Error("Couldn't reach Club AI. Check your internet connection and try again."); }
   let data = null;
   try { data = await res.json(); } catch {}
@@ -170,6 +186,23 @@ export async function clubPage(link) {
   return { site: s(data?.site, 120), title: s(data?.title, 300), description: s(data?.description, 5000), text: s(data?.text, 12000), social: data?.social === true };
 }
 
+// A few still pictures YouTube makes from every video: its cover and three from through the video.
+// Read straight from YouTube's picture site; any that can't be read are left out.
+export const YT_FRAMES = ["hqdefault", "hq1", "hq2", "hq3"];
+async function ytFrames(id) {
+  const got = await Promise.all(YT_FRAMES.map(async (f) => {
+    try {
+      const r = await fetch(`https://i.ytimg.com/vi/${id}/${f}.jpg`, { credentials: "omit", referrerPolicy: "no-referrer" });
+      if (!r.ok || !/^image\/jpeg/.test(r.headers.get("Content-Type") || "image/jpeg")) return null;
+      const b = new Uint8Array(await r.arrayBuffer());
+      if (b.length < 2000 || b.length > 1500000) return null; // YouTube's tiny grey "no picture" image is under 2 KB
+      let s = ""; for (let i = 0; i < b.length; i += 8192) s += String.fromCharCode.apply(null, b.subarray(i, i + 8192));
+      return { media_type: "image/jpeg", data: btoa(s) };
+    } catch { return null; }
+  }));
+  return got.filter(Boolean);
+}
+
 // The same plain-English messages for every AI company's errors.
 function httpError(P, status, msg = "") {
   const m = String(msg || "").slice(0, 300);
@@ -191,11 +224,11 @@ async function postJson(P, url, headers, body) {
 }
 
 // Claude, straight to Anthropic's API (no outside script is loaded, so nothing else ever sees the key).
-async function askClaude({ apiKey, model, system, user, schema, maxTokens, P }) {
+async function askClaude({ apiKey, model, system, user, schema, maxTokens, P, pics = [] }) {
   const headers = { "x-api-key": apiKey, "anthropic-version": "2023-06-01", "anthropic-dangerous-direct-browser-access": "true" };
   const body = {
     model, max_tokens: maxTokens, system,
-    messages: [{ role: "user", content: user }],
+    messages: [{ role: "user", content: pics.length ? [...pics.map((p) => ({ type: "image", source: { type: "base64", media_type: p.media_type, data: p.data } })), { type: "text", text: user }] : user }],
     output_config: { effort: "medium", ...(schema ? { format: { type: "json_schema", schema } } : {}) },
   };
   let res;
@@ -212,9 +245,10 @@ async function askClaude({ apiKey, model, system, user, schema, maxTokens, P }) 
 }
 
 // ChatGPT, through OpenAI's Responses API.
-async function askOpenAI({ apiKey, model, system, user, schema, maxTokens, P }) {
+async function askOpenAI({ apiKey, model, system, user, schema, maxTokens, P, pics = [] }) {
+  const input = pics.length ? [{ role: "user", content: [...pics.map((p) => ({ type: "input_image", image_url: `data:${p.media_type};base64,${p.data}` })), { type: "input_text", text: user }] }] : user;
   const data = await postJson(P, "https://api.openai.com/v1/responses", { Authorization: `Bearer ${apiKey}` }, {
-    model, instructions: system, input: user, max_output_tokens: maxTokens,
+    model, instructions: system, input, max_output_tokens: maxTokens,
     ...(schema ? { text: { format: { type: "json_schema", name: "club_hub_reply", strict: true, schema } } } : {}),
   });
   const parts = (data.output || []).filter((o) => o?.type === "message").flatMap((o) => o.content || []);
@@ -224,11 +258,14 @@ async function askOpenAI({ apiKey, model, system, user, schema, maxTokens, P }) 
 }
 
 // Gemini, through Google's Gemini API.
-async function askGemini({ apiKey, model, system, user, schema, maxTokens, P }) {
+async function askGemini({ apiKey, model, system, user, schema, maxTokens, P, pics = [], video = "" }) {
   const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`;
   const body = (withSchema) => ({
     systemInstruction: { parts: [{ text: system }] },
-    contents: [{ role: "user", parts: [{ text: withSchema || !schema ? user : `${user}\n\nReply with JSON only, in this shape:\n${JSON.stringify(schema)}` }] }],
+    contents: [{ role: "user", parts: [
+      ...(video ? [{ fileData: { fileUri: `https://www.youtube.com/watch?v=${video}` } }] : []),
+      ...pics.map((p) => ({ inlineData: { mimeType: p.media_type, data: p.data } })),
+      { text: withSchema || !schema ? user : `${user}\n\nReply with JSON only, in this shape:\n${JSON.stringify(schema)}` }] }],
     generationConfig: { maxOutputTokens: maxTokens, ...(schema ? { responseMimeType: "application/json", ...(withSchema ? { responseJsonSchema: schema } : {}) } : {}) },
   });
   let data;
