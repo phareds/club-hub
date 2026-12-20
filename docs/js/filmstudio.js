@@ -123,7 +123,9 @@ function editorHTML(name) {
       <label>Line under the headline<input maxlength="${FILM_MAX.sub}" data-fsi="s.sub" value="${esc(s.sub)}" placeholder="e.g. Close together · slide to the ball"></label>
       <label>What the voice says <span class="fine">(${sw} words)</span><textarea rows="3" maxlength="${FILM_MAX.say}" data-fsi="s.say">${esc(s.say)}</textarea></label>
       <p class="fine">Drag players and the ball to where they should be at the end of this part. They stay there for the next parts. Red is us, grey is them, and we attack up the pitch.</p>
+      ${toolsHTML()}
       <div class="fs-pitch-wrap">${flatPitchSVG(d, si)}</div>
+      <div class="fs-lines-box">${linesHTML(d, si)}</div>
       <div class="row wrap fs-part-btns">
         <button type="button" class="btn small ghost" data-fs="partUp" ${si === 0 ? "disabled" : ""}>Move earlier</button>
         <button type="button" class="btn small ghost" data-fs="partDown" ${si === d.scenes.length - 1 ? "disabled" : ""}>Move later</button>
@@ -144,20 +146,54 @@ function editorHTML(name) {
 const PX = (x) => Math.round(x * 0.68 * 10) / 10, PY = (y) => Math.round((105 - y * 1.05) * 10) / 10;
 function flatPitchSVG(film, si) {
   const fr = resolveFilm(film)[si], keys = filmKeys(film.format, film.formation), abbr = Object.fromEntries(keys.map((k) => [k.key, k.abbr]));
-  const marks = (fr.arrows || []).map((a) => `<line x1="${PX(a.a[0])}" y1="${PY(a.a[1])}" x2="${PX(a.b[0])}" y2="${PY(a.b[1])}" class="fs-arrow ${a.k}"/>`).join("")
+  const own = (fr.arrows || []).filter((a) => !a.team), sel = own[st.line] ? st.line : -1;
+  const ln = (a, cls, i) => `<line x1="${PX(a.a[0])}" y1="${PY(a.a[1])}" x2="${PX(a.b[0])}" y2="${PY(a.b[1])}" class="${cls}"${i >= 0 ? ` data-line="${i}"` : ""} marker-end="url(#fs-head${cls.includes("sel") ? "-sel" : ""})"/>`;
+  const marks = (fr.arrows || []).filter((a) => a.team).map((a) => ln(a, `fs-arrow ${a.k} team`, -1)).join("")
+    + own.map((a, i) => ln(a, `fs-arrow ${a.k}${i === sel ? " sel" : ""}`, -1) + `<line x1="${PX(a.a[0])}" y1="${PY(a.a[1])}" x2="${PX(a.b[0])}" y2="${PY(a.b[1])}" class="fs-hit" data-line="${i}"><title>Line ${i + 1}: tap to pick it</title></line>`).join("")
     + (fr.s.zones || []).map((z) => `<rect x="${PX(z.r[0])}" y="${PY(z.r[3])}" width="${PX(z.r[2]) - PX(z.r[0])}" height="${PY(z.r[1]) - PY(z.r[3])}" class="fs-zone ${z.t}"/>`).join("");
   const dot = (k, p) => {
     const us = !k.startsWith("o");
     return `<g class="fs-dot ${us ? "us" : "them"}${(fr.s.hi || []).includes(k) ? " hi" : ""}" data-k="${esc(k)}" transform="translate(${PX(p[0])} ${PY(p[1])})"><circle r="${us ? 2.6 : 2.2}"/>${us ? `<text y="0.9">${esc(abbr[k] || "")}</text>` : ""}<title>${esc(keys.find((x) => x.key === k)?.name || k)}</title></g>`;
   };
   const show = Object.entries(fr.pos).filter(([k]) => fr.opp || !k.startsWith("o"));
-  return `<svg viewBox="-2 -2 72 109" class="fs-pitch" data-fs-pitch role="img" aria-label="Pitch for part ${si + 1}">
+  return `<svg viewBox="-2 -2 72 109" class="fs-pitch${st.tool && st.tool !== "move" ? " drawing" : ""}" data-fs-pitch role="img" aria-label="Pitch for part ${si + 1}">
+    <defs><marker id="fs-head" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="4" markerHeight="4" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#fff"/></marker><marker id="fs-head-sel" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="4" markerHeight="4" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#ffd400"/></marker></defs>
     <rect x="0" y="0" width="68" height="105" class="fs-grass"/>
     <g class="fs-lines"><rect x="0" y="0" width="68" height="105"/><line x1="0" y1="52.5" x2="68" y2="52.5"/><circle cx="34" cy="52.5" r="9.15"/><rect x="13.85" y="0" width="40.3" height="16.5"/><rect x="13.85" y="88.5" width="40.3" height="16.5"/></g>
     ${marks}
     ${show.filter(([k]) => k.startsWith("o")).map(([k, p]) => dot(k, p)).join("")}${show.filter(([k]) => !k.startsWith("o")).map(([k, p]) => dot(k, p)).join("")}
     <g class="fs-dot ball" data-k="ball" transform="translate(${PX(fr.ball[0])} ${PY(fr.ball[1])})"><circle r="1.3"/><title>Ball</title></g>
+    ${sel >= 0 ? ["a", "b"].map((e) => `<circle class="fs-end" data-end="${e}" cx="${PX(own[sel][e][0])}" cy="${PY(own[sel][e][1])}" r="1.6"><title>Drag to move the ${e === "a" ? "start" : "end"} of the line</title></circle>`).join("") : ""}
   </svg>`;
+}
+
+// What a drag on the pitch does: move players, or draw a solid or dotted line.
+const TOOLS = [["move", "Move players"], ["pass", "Draw a solid line"], ["run", "Draw a dotted line"]];
+const KIND_NAME = { pass: "Solid line", run: "Dotted line", dribble: "Wavy line" };
+function toolsHTML() {
+  const t = st.tool || "move";
+  return `<div class="var-tabs fs-tools" role="group" aria-label="What dragging on the pitch does">${TOOLS.map(([k, l]) => `<button type="button" class="${t === k ? "on" : ""}" aria-pressed="${t === k}" data-fs="tool" data-t="${k}">${l}</button>`).join("")}</div>
+    ${t !== "move" ? `<p class="fine fs-tool-tip">Drag on the pitch from where the ${t === "pass" ? "solid" : "dotted"} line starts to where it ends. A solid line from the ball shows a pass and the ball follows it. A line you draw doesn't move anyone: use Move players for that.</p>` : ""}`;
+}
+// The lines in this part, each one with a way to change or delete it.
+function linesHTML(film, si) {
+  const s = film.scenes[si], list = Array.isArray(s.arrows) ? s.arrows : [];
+  const keys = filmKeys(film.format, film.formation), name = (v) => (typeof v === "string" ? (v === "ball" ? "the ball" : keys.find((k) => k.key === v)?.abbr || (v.startsWith("o") ? "a player of theirs" : v)) : "a spot");
+  if (!list.length) return `<p class="fine">No lines in this part yet. Pick Draw a solid line or Draw a dotted line above, then drag on the pitch.</p>`;
+  return `<p class="fine">Lines in this part (${list.length} of ${FILM_MAX.arrows}). Tap a line on the pitch or in this list to pick it, then drag its ends.</p>
+    <ol class="fs-line-list">${list.map((a, i) => `<li class="${i === st.line ? "on" : ""}">
+      <button type="button" class="link-btn" data-fs="lineSel" data-i="${i}"><span class="fs-swatch ${a.k === "run" ? "run" : a.k === "dribble" ? "dribble" : "pass"}" aria-hidden="true"></span>${KIND_NAME[a.k] || "Solid line"} from ${esc(name(a.a))} to ${esc(name(a.b))}</button>
+      <span class="row fs-line-btns">
+        <button type="button" class="btn small ghost" data-fs="lineKind" data-i="${i}">${a.k === "run" ? "Make it solid" : "Make it dotted"}</button>
+        <button type="button" class="btn small ghost danger-text" data-fs="lineDel" data-i="${i}">Delete</button>
+      </span></li>`).join("")}</ol>`;
+}
+// Redraw the pitch and the list of lines after a change on the pitch.
+function redrawPitch() {
+  if (!st?.draft) return;
+  const si = Math.min(st.si, st.draft.scenes.length - 1);
+  const w = document.querySelector("#film-studio .fs-pitch-wrap"); if (w) w.innerHTML = flatPitchSVG(st.draft, si);
+  const l = document.querySelector("#film-studio .fs-lines-box"); if (l) l.innerHTML = linesHTML(st.draft, si);
 }
 
 // ---- starting points ----
@@ -245,7 +281,7 @@ function startDraft(film, dirty = true) {
   const f = form();
   const c = cleanFilm({ ...film, format: st.format, formation: f.formation });
   if (!c) { say("That video couldn't be opened.", true); return; }
-  st.draft = c; st.si = 0; st.undo = null; st.ask = ""; st.dirty = dirty; st.newOpen = false; st.watch = ""; st.msg = "";
+  st.draft = c; st.si = 0; st.line = -1; st.undo = null; st.ask = ""; st.dirty = dirty; st.newOpen = false; st.watch = ""; st.msg = "";
 }
 function setPath(obj, path, v) { const parts = path.split("."); let o = obj; while (parts.length > 1) o = o[parts.shift()]; o[parts[0]] = v; }
 
@@ -275,13 +311,27 @@ async function act(a, el) {
       st.busy = false; break;
     }
     case "undo": if (st.undo) { st.draft = st.undo; st.undo = null; st.si = Math.min(st.si, st.draft.scenes.length - 1); say("Put back as it was before the last change."); } break;
-    case "part": st.si = +el.dataset.i; break;
+    case "part": st.si = +el.dataset.i; st.line = -1; break;
+    case "tool": st.tool = TOOLS.some(([k]) => k === el.dataset.t) ? el.dataset.t : "move"; break;
+    case "lineSel": st.line = st.line === +el.dataset.i ? -1 : +el.dataset.i; break;
+    case "lineKind": {
+      const list = scenes[si].arrows || [], ar = list[+el.dataset.i]; if (!ar) break;
+      const to = ar.k === "run" ? "pass" : "run";
+      // A dotted line from a player would make them run, so a line turned dotted keeps its start where it is drawn.
+      if (to === "run" && typeof ar.a === "string") ar.a = resolveFilm(d)[si].arrows.filter((x) => !x.team)[+el.dataset.i].a;
+      ar.k = to; st.line = +el.dataset.i; st.dirty = true; break;
+    }
+    case "lineDel": {
+      const list = scenes[si].arrows || []; if (!list[+el.dataset.i]) break;
+      list.splice(+el.dataset.i, 1); if (!list.length) delete scenes[si].arrows;
+      st.line = -1; st.dirty = true; say("Line deleted."); break;
+    }
     case "addPart": scenes.splice(si + 1, 0, blankScene()); st.si = si + 1; st.dirty = true; break;
     case "partUp": if (si > 0) { [scenes[si - 1], scenes[si]] = [scenes[si], scenes[si - 1]]; st.si = si - 1; st.dirty = true; } break;
     case "partDown": if (si < scenes.length - 1) { [scenes[si + 1], scenes[si]] = [scenes[si], scenes[si + 1]]; st.si = si + 1; st.dirty = true; } break;
     case "partCopy": scenes.splice(si + 1, 0, JSON.parse(JSON.stringify(scenes[si]))); st.si = si + 1; st.dirty = true; break;
     case "partDel": if (scenes.length > 1 && (await host.confirm(`Delete part ${si + 1}${scenes[si].head ? `, "${scenes[si].head}"` : ""}?`, "Delete"))) { scenes.splice(si, 1); st.si = Math.max(0, si - 1); st.dirty = true; } else return; break;
-    case "partClear": for (const k of ["arrows", "hi", "bad", "tags", "zones", "dim"]) delete scenes[si][k]; st.dirty = true; break;
+    case "partClear": st.line = -1; for (const k of ["arrows", "hi", "bad", "tags", "zones", "dim"]) delete scenes[si][k]; st.dirty = true; break;
     case "partReset": scenes[si].reset = true; delete scenes[si].pos; st.dirty = true; break;
     case "cancel": if (st.dirty && !(await host.confirm("Close this video without saving your changes?", "Close it"))) return; st.draft = null; st.msg = ""; break;
     case "edit": { const fl = own().find((x) => x.id === el.dataset.id); if (fl) startDraft(JSON.parse(JSON.stringify(fl)), false); break; }
@@ -348,24 +398,55 @@ export function enableStudio(doc = document) {
     else if (k === "newMoment") (st.new ||= {}).moment = v;
     else if (st.draft) { st.draft[k] = v; st.dirty = true; if (!st.draft.moment) delete st.draft.moment; }
   });
-  // dragging players and the ball on the flat pitch
+  // On the flat pitch: drag players and the ball, draw a line, pick a line, or drag the end of the picked line.
   doc.addEventListener("pointerdown", (e) => {
-    const g = e.target.closest?.("#film-studio [data-fs-pitch] .fs-dot"); if (!g || !st?.draft) return;
-    const svg = g.ownerSVGElement; e.preventDefault();
-    const key = g.dataset.k;
+    const svg = e.target.closest?.("#film-studio [data-fs-pitch]"); if (!svg || !st?.draft) return;
+    const si = Math.min(st.si, st.draft.scenes.length - 1), s = st.draft.scenes[si];
     const at = (ev) => { const r = svg.getBoundingClientRect(), vb = svg.viewBox.baseVal; const X = vb.x + ((ev.clientX - r.left) / r.width) * vb.width, Y = vb.y + ((ev.clientY - r.top) / r.height) * vb.height; return [Math.max(0, Math.min(100, Math.round((X / 0.68) * 10) / 10)), Math.max(0, Math.min(100, Math.round(((105 - Y) / 1.05) * 10) / 10))]; };
-    let last = null;
-    const mv = (ev) => { last = at(ev); g.setAttribute("transform", `translate(${PX(last[0])} ${PY(last[1])})`); };
-    const up = () => {
-      doc.removeEventListener("pointermove", mv); doc.removeEventListener("pointerup", up); doc.removeEventListener("pointercancel", up);
-      if (!last || !st.draft) return;
-      const s = st.draft.scenes[Math.min(st.si, st.draft.scenes.length - 1)];
-      if (key === "ball") s.ball = last; else (s.pos ||= {})[key] = last;
-      st.dirty = true;
-      const w = document.querySelector("#film-studio .fs-pitch-wrap"); if (w) w.innerHTML = flatPitchSVG(st.draft, Math.min(st.si, st.draft.scenes.length - 1));
-      refreshPreview();
+    const drag = (mv, done) => {
+      const end = () => { doc.removeEventListener("pointermove", mv); doc.removeEventListener("pointerup", up); doc.removeEventListener("pointercancel", up); };
+      const up = (ev) => { end(); done(ev); };
+      doc.addEventListener("pointermove", mv); doc.addEventListener("pointerup", up); doc.addEventListener("pointercancel", up);
     };
-    doc.addEventListener("pointermove", mv); doc.addEventListener("pointerup", up); doc.addEventListener("pointercancel", up);
+    const changed = () => { st.dirty = true; redrawPitch(); refreshPreview(); };
+    // the end of the picked line
+    const handle = e.target.closest(".fs-end");
+    if (handle && Array.isArray(s.arrows) && s.arrows[st.line]) {
+      e.preventDefault();
+      const ar = s.arrows[st.line], which = handle.dataset.end; let last = null;
+      drag((ev) => { last = at(ev); handle.setAttribute("cx", PX(last[0])); handle.setAttribute("cy", PY(last[1])); }, () => { if (last) { ar[which] = last; changed(); } });
+      return;
+    }
+    // drawing a new line
+    if (st.tool === "pass" || st.tool === "run") {
+      e.preventDefault();
+      const list = Array.isArray(s.arrows) ? s.arrows : [];
+      if (list.length >= FILM_MAX.arrows) { say(`A part can have up to ${FILM_MAX.arrows} lines. Delete one first.`, true); render(); return; }
+      const fr = resolveFilm(st.draft)[si], spots = [...Object.values(fr.pos), fr.ball];
+      const snap = (p) => { const n = spots.find((q) => Math.hypot(q[0] - p[0], q[1] - p[1]) < 3.5); return n ? [Math.round(n[0] * 10) / 10, Math.round(n[1] * 10) / 10] : p; };
+      const a = snap(at(e)); let b = null;
+      const NS = "http://www.w3.org/2000/svg", line = document.createElementNS(NS, "line");
+      line.setAttribute("class", `fs-arrow ${st.tool} sel`); line.setAttribute("marker-end", "url(#fs-head-sel)");
+      line.setAttribute("x1", PX(a[0])); line.setAttribute("y1", PY(a[1])); line.setAttribute("x2", PX(a[0])); line.setAttribute("y2", PY(a[1]));
+      svg.appendChild(line);
+      drag((ev) => { b = at(ev); line.setAttribute("x2", PX(b[0])); line.setAttribute("y2", PY(b[1])); }, () => {
+        if (!b || Math.hypot(b[0] - a[0], b[1] - a[1]) < 3) { line.remove(); return; }
+        list.push({ k: st.tool, a, b: snap(b) }); s.arrows = list; st.line = list.length - 1; changed();
+      });
+      return;
+    }
+    // picking a line
+    const hit = e.target.closest(".fs-hit");
+    if (hit) { e.preventDefault(); st.line = +hit.dataset.line; redrawPitch(); return; }
+    // moving a player or the ball
+    const g = e.target.closest(".fs-dot"); if (!g) return;
+    e.preventDefault();
+    const key = g.dataset.k; let last = null;
+    drag((ev) => { last = at(ev); g.setAttribute("transform", `translate(${PX(last[0])} ${PY(last[1])})`); }, () => {
+      if (!last) return;
+      if (key === "ball") s.ball = last; else (s.pos ||= {})[key] = last;
+      changed();
+    });
   });
 }
 // For the tests in tests/films.mjs.
