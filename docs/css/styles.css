@@ -1072,3 +1072,76 @@ svg[data-pitch="dz-ed"] *:not(.dz) { pointer-events: none; }
 @media (max-width: 720px) {
   .pitch-side .pitch-aside { order: -1; position: static; }
 }
+
+/* ---------- Celebrations: birthdays, team milestones and awards (Dec 2026) ---------- */
+.cheer-today { display: flex; align-items: center; gap: 16px; }
+.cheer-today h2 { margin: 0 0 4px; }
+.cheer-today p { margin: 0; }
+.cheer-big { font-size: 2.6rem; line-height: 1; }
+.cheer-list { list-style: none; margin: 0; padding: 0; }
+.cheer-bday { display: flex; align-items: center; gap: 12px; padding: 10px 0; border-top: 1px solid var(--line); }
+.cheer-list .cheer-bday:first-child { border-top: 0; }
+.cheer-bday.today { background: var(--red-soft); border-radius: 10px; padding: 10px 12px; margin: 0 -12px; }
+.cheer-ico { font-size: 1.25rem; line-height: 1; }
+.cheer-tx { flex: 1 1 auto; display: flex; flex-direction: column; min-width: 0; }
+.cheer-tx .fine { margin: 0; }
+.cheer-tools { gap: 6px; flex: 0 0 auto; }
+.cheer-tools > * { flex: 0 0 auto; }
+.cheer-all summary { cursor: pointer; font-weight: 700; padding: 6px 0; }
+.cheer h3 { display: flex; align-items: center; gap: 8px; margin: 6px 0; }
+.cheer-who { margin: 0 0 6px; font-weight: 600; }
+.cheer-award { border-left: 4px solid #c9a227; }
+.cheer-milestone { border-left: 4px solid var(--red); }
+.cheer-lines { list-style: none; margin: 0 0 8px; padding: 0; display: grid; gap: 6px; }
+.cheer-private { margin-top: 18px; }
+@media (max-width: 720px) {
+  .cheer-bday { flex-wrap: wrap; }
+  .cheer-tools { width: 100%; justify-content: flex-end; }
+}
+
+/* Team goals (Dec 2026) */
+.goal-intro { margin: -4px 0 12px; }
+.goal-ideas .chip-row { gap: 8px; }
+.cheer-goal { border-left: 4px solid var(--green); }
+.chip.goal-done { background: #e7f5ec; color: var(--green); border-color: #bfe3cc; }
+.goal-hits { list-style: none; margin: 8px 0; padding: 0; display: grid; gap: 4px; }
+.goal-hits li { display: flex; align-items: center; gap: 8px; }
+.goal-hits li > span:nth-child(2) { flex: 1 1 auto; }
+.goal-tick { color: var(--green); font-weight: 800; }
+.goal-hits .x { border: 0; background: none; color: var(--muted); cursor: pointer; font-size: 1rem; flex: 0 0 auto; width: 32px; height: 32px; min-height: 0; padding: 0; border-radius: 50%; }
+
+/* Match calendar (Dec 2026) */
+.cal-views { margin: 4px 0 12px; gap: 8px; }
+.cal-views > * { flex: 0 0 auto; }
+.cal-top { align-items: center; margin-bottom: 8px; }
+.cal-top > * { flex: 0 0 auto; }
+.cal-title { margin: 0; font-size: 1.15rem; text-align: center; flex: 1 1 auto; }
+.cal-grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px; }
+.cal-wd { text-align: center; font-size: .72rem; font-weight: 700; color: var(--muted); text-transform: uppercase; padding: 2px 0; }
+.cal-day { display: flex; flex-direction: column; align-items: stretch; gap: 2px; min-height: 78px; padding: 4px; border: 1px solid var(--line); border-radius: 8px; background: var(--card); color: var(--ink); text-align: left; font: inherit; cursor: pointer; overflow: hidden; min-width: 0; }
+.cal-day:hover { border-color: var(--pink); }
+.cal-day:focus-visible { outline: 3px solid var(--red); outline-offset: 1px; }
+.cal-day.out { background: var(--bg); color: var(--muted); }
+.cal-day.today .cal-n { background: var(--red); color: #fff; }
+.cal-day.on { border: 2px solid var(--red); padding: 3px; }
+.cal-n { align-self: flex-start; font-weight: 700; font-size: .82rem; min-width: 22px; height: 22px; line-height: 22px; text-align: center; border-radius: 11px; }
+.cal-it { display: flex; align-items: center; gap: 4px; font-size: .72rem; line-height: 1.2; min-width: 0; }
+.cal-tx { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.cal-dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; flex: 0 0 auto; background: var(--muted); vertical-align: middle; }
+.cal-match .cal-dot, .cal-dot.cal-match { background: var(--red); }
+.cal-event .cal-dot, .cal-dot.cal-event { background: #2f5fd0; }
+.cal-bday .cal-dot, .cal-dot.cal-bday { background: #c9a227; }
+.cal-more { font-size: .7rem; color: var(--muted); }
+.cal-key { margin-top: 10px; align-items: center; }
+.cal-key .cal-dot { margin: 0 2px 0 8px; }
+.event { border-left: 4px solid #2f5fd0; }
+@media (max-width: 720px) {
+  /* On a phone each day shows its number and a coloured dot for each thing on it. */
+  .cal-grid { gap: 3px; }
+  .cal-day { min-height: 50px; flex-direction: row; flex-wrap: wrap; justify-content: center; align-content: flex-start; gap: 3px; padding: 3px 2px; }
+  .cal-day.on { padding: 2px 1px; }
+  .cal-n { flex: 0 0 100%; align-self: auto; margin: 0 auto; max-width: 22px; }
+  .cal-it { flex: 0 0 auto; }
+  .cal-tx { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  .cal-more { flex: 0 0 100%; text-align: center; }
+}
