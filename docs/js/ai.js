@@ -105,7 +105,52 @@ export const PICS_MAX = 4;
 const PIC_TYPES = ["image/jpeg", "image/png", "image/gif", "image/webp"];
 const okPics = (pics) => (Array.isArray(pics) ? pics : []).filter((p) => p && PIC_TYPES.includes(p.media_type) && typeof p.data === "string" && /^[A-Za-z0-9+/]+=*$/.test(p.data) && p.data.length <= 2000000).slice(0, PICS_MAX);
 export const YT_ID = /^[A-Za-z0-9_-]{11}$/;
-export async function askAI({ system, user, schema = null, maxTokens = 16000, provider = activeProvider(), teamId = "", pics = [], video = "" }) {
+// A sign on screen while an AI request runs (20 Dec 2026), so a coach on a phone can see that it's working,
+// wherever they have scrolled to. It shows how long it has been going, then says when it's done.
+let busyN = 0, busyT0 = 0, busyTimer = 0, busyName = "Club AI";
+function busyEl() {
+  if (typeof document === "undefined" || !document.body) return null;
+  let el = document.getElementById("ai-busy");
+  if (!el) {
+    el = document.createElement("div"); el.id = "ai-busy"; el.className = "ai-busy";
+    el.setAttribute("role", "status"); el.setAttribute("aria-live", "polite");
+    el.innerHTML = `<span class="ai-busy-bar" aria-hidden="true"></span><span class="ai-busy-pill"><span class="ai-orb" aria-hidden="true"></span><span class="ai-busy-tx"><strong></strong><span class="ai-busy-sub"></span></span></span>`;
+    document.body.appendChild(el);
+  }
+  return el;
+}
+function busyPaint() {
+  const el = busyEl(); if (!el) return;
+  const s = Math.round((Date.now() - busyT0) / 1000);
+  el.querySelector("strong").textContent = `${busyName} is working`;
+  el.querySelector(".ai-busy-sub").textContent = s < 3 ? "Sending your request…" : s < 25 ? `Thinking it through · ${s}s` : `Still working · ${s}s. Big changes can take a minute.`;
+}
+function busyStart(name) {
+  busyN++;
+  if (busyN > 1) return;
+  busyT0 = Date.now(); busyName = name;
+  const el = busyEl(); if (!el) return;
+  clearTimeout(el._hide); el.classList.remove("done", "failed"); el.classList.add("show");
+  busyPaint(); clearInterval(busyTimer); busyTimer = setInterval(busyPaint, 1000);
+}
+function busyEnd(ok) {
+  busyN = Math.max(0, busyN - 1);
+  if (busyN) return;
+  clearInterval(busyTimer);
+  const el = busyEl(); if (!el) return;
+  el.querySelector("strong").textContent = ok ? `${busyName} is done` : `${busyName} stopped`;
+  el.querySelector(".ai-busy-sub").textContent = ok ? "Its answer is on the page." : "The page says what went wrong.";
+  el.classList.add(ok ? "done" : "failed");
+  el._hide = setTimeout(() => el.classList.remove("show", "done", "failed"), ok ? 2200 : 3500);
+}
+async function withBusy(name, run) {
+  busyStart(name);
+  let ok = false;
+  try { const r = await run(); ok = true; return r; } finally { busyEnd(ok); }
+}
+const busyLabel = (p) => (demoAI() ? "The sample AI" : p === "club" ? "Club AI" : PROVIDERS[p]?.name || "The AI");
+export function askAI(o = {}) { return withBusy(busyLabel(o.provider || activeProvider()), () => askAIRun(o)); }
+async function askAIRun({ system, user, schema = null, maxTokens = 16000, provider = activeProvider(), teamId = "", pics = [], video = "" }) {
   ({ system, user, schema } = scrubbed({ system, user, schema }));
   pics = okPics(pics); video = YT_ID.test(String(video || "")) ? video : "";
   if (demoAI()) return demo({ system, user, schema, pics, video });
@@ -152,7 +197,8 @@ export async function clubUsage() {
 // The videos in a YouTube playlist, read by the club's helper (YouTube doesn't let a website read them directly).
 // Works whenever the helper's address is set, even with Club AI switched off, and uses no AI requests.
 export const playlistReady = () => !!club.url;
-export async function clubPlaylist(list) {
+export function clubPlaylist(list) { return withBusy("Club AI", () => clubPlaylistRun(list)); }
+async function clubPlaylistRun(list) {
   if (!club.url) throw new Error("Adding a playlist uses the club's helper, which the club administrator hasn't set up yet.");
   const base = helper();
   const token = await club.getToken();
@@ -171,7 +217,8 @@ export async function clubPlaylist(list) {
 
 // The words on a public web page, read by the club's helper (a website can't read other sites directly).
 // The helper only reads public https pages. Uses no AI requests.
-export async function clubPage(link) {
+export function clubPage(link) { return withBusy("Club AI", () => clubPageRun(link)); }
+async function clubPageRun(link) {
   if (!club.url) throw new Error("Reading a link uses the club's helper, which the club administrator hasn't set up yet. You can upload a document instead.");
   const base = helper();
   const token = await club.getToken();
