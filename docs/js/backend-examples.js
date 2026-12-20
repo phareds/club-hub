@@ -58,8 +58,10 @@ export function makeExamples(base) {
     listLibrary: (...a) => base.listLibrary(...a),
     previewPlaylist: base.previewPlaylist,
     // The club's own switches decide which optional parts show. The example teams have made-up matches.
-    // Example mode shows the made-up matches whatever the club's switch says. The noticeboard never shows here.
-    getFeatures: async () => ({ noticeboard: false, matches: true, ladder: true, socialLinks: false }),
+    // Example mode shows the made-up matches and celebrations whatever the club's switch says. The noticeboard never shows here.
+    getFeatures: async () => ({ noticeboard: false, matches: true, ladder: true, socialLinks: false, celebrate: true }),
+    async listCheers(teamId) { const d = await ensure(); return clone(d.cheers[teamId] || []); },
+    async listEvents(teamId) { const d = await ensure(); return clone(d.events[teamId] || []); },
     listLadders: async () => [],
     async listMatches(teamId) { const d = await ensure(); return clone(d.matches[teamId] || []); },
     listBoard: async () => [],
@@ -70,7 +72,7 @@ export function makeExamples(base) {
   for (const k of ["savePlan", "saveWeek", "saveVideo", "saveLineup", "saveLibraryItem", "saveHome", "saveAiConfig", "removeInvite", "rejectParent",
     "approveParent", "addInvite", "deleteProfile", "changeTeam", "setTeamRetired", "deleteWeek", "deleteVideo", "deleteTeam", "deleteLibraryItem",
     "deleteHome", "createTeam", "createProfile", "copyTeam", "claimAdmin", "rateVideo", "updateProfile",
-    "saveFeatures", "saveLadder", "deleteLadder", "saveMatch", "deleteMatch", "saveBoardPost", "pinBoardPost", "deleteBoardPost", "addBoardReply", "deleteBoardReply",
+    "saveFeatures", "saveLadder", "deleteLadder", "saveMatch", "deleteMatch", "saveCheer", "deleteCheer", "saveEvent", "deleteEvent", "saveBoardPost", "pinBoardPost", "deleteBoardPost", "addBoardReply", "deleteBoardReply",
     "flagVideo", "hideVideo", "reinstateVideo", "removeVideo", "clearFlags"]) B[k] = readOnly;
   return B;
 }

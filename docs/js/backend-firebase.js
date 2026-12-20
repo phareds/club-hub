@@ -183,14 +183,16 @@ export async function changeTeam(teamId, { rejoin = false } = {}) {
 const addDays = (ymd, n) => { const d = new Date(ymd + "T12:00:00Z"); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
 export async function deleteTeam(teamId) {
   // Remove the Team Foundations, weekly posts and pre-approved emails too, then the team.
-  const [weeks, invites, home, matches, ladders] = await Promise.all([
+  const [weeks, invites, home, matches, ladders, cheers, events] = await Promise.all([
     F.getDocs(F.collection(db, "teams", teamId, "weeks")),
     F.getDocs(F.query(F.collection(db, "invites"), F.where("teamId", "==", teamId))),
     F.getDocs(F.collection(db, "teams", teamId, "home")).catch(() => ({ docs: [] })),
     F.getDocs(F.collection(db, "teams", teamId, "matches")).catch(() => ({ docs: [] })),
     F.getDocs(F.collection(db, "teams", teamId, "ladders")).catch(() => ({ docs: [] })),
+    F.getDocs(F.collection(db, "teams", teamId, "cheers")).catch(() => ({ docs: [] })),
+    F.getDocs(F.collection(db, "teams", teamId, "events")).catch(() => ({ docs: [] })),
   ]);
-  const refs = [...weeks.docs.map((d) => d.ref), ...invites.docs.map((d) => d.ref), ...home.docs.map((d) => d.ref), ...matches.docs.map((d) => d.ref), ...ladders.docs.map((d) => d.ref), F.doc(db, "teams", teamId, "plan", "current"), F.doc(db, "teams", teamId, "lineup", "current")];
+  const refs = [...weeks.docs.map((d) => d.ref), ...invites.docs.map((d) => d.ref), ...home.docs.map((d) => d.ref), ...matches.docs.map((d) => d.ref), ...ladders.docs.map((d) => d.ref), ...cheers.docs.map((d) => d.ref), ...events.docs.map((d) => d.ref), F.doc(db, "teams", teamId, "plan", "current"), F.doc(db, "teams", teamId, "lineup", "current")];
   for (let i = 0; i < refs.length; i += 400) {
     const b = F.writeBatch(db);
     refs.slice(i, i + 400).forEach((r) => b.delete(r));
@@ -396,10 +398,11 @@ export async function getFeatures() {
   const d = s?.exists() ? s.data() : {};
   // The ladder starts on: only an explicit "off" hides it.
   // Links to sites that need an account (Facebook, Instagram and the like) start off.
-  return { noticeboard: d.noticeboard === true, matches: d.matches === true, ladder: d.ladder !== false, socialLinks: d.socialLinks === true };
+  // Celebrations (players' birthdays, milestones and awards) start off.
+  return { noticeboard: d.noticeboard === true, matches: d.matches === true, ladder: d.ladder !== false, socialLinks: d.socialLinks === true, celebrate: d.celebrate === true };
 }
-export const saveFeatures = ({ noticeboard, matches, ladder, socialLinks }) =>
-  F.setDoc(F.doc(db, "config", "features"), { noticeboard: !!noticeboard, matches: !!matches, ladder: ladder !== false, socialLinks: !!socialLinks, updatedAt: F.serverTimestamp() });
+export const saveFeatures = ({ noticeboard, matches, ladder, socialLinks, celebrate }) =>
+  F.setDoc(F.doc(db, "config", "features"), { noticeboard: !!noticeboard, matches: !!matches, ladder: ladder !== false, socialLinks: !!socialLinks, celebrate: !!celebrate, updatedAt: F.serverTimestamp() });
 
 // ---------- a team's ladder links, one document for each year ----------
 export async function listLadders(teamId) {
@@ -457,3 +460,39 @@ export async function saveMatch(teamId, id, data) {
   else await F.addDoc(F.collection(db, "teams", teamId, "matches"), body);
 }
 export const deleteMatch = (teamId, id) => F.deleteDoc(F.doc(db, "teams", teamId, "matches", id));
+
+// ---------- a team's celebrations: birthdays, milestones and awards ----------
+// Only this team's coaches and families, and the administrator, can read them (see firestore.rules).
+// A birthday is a first name and a day of the year ("MM-DD"), never the year of birth.
+const CHEER_KEYS = { goal: ["date", "title", "note"], birthday: ["name", "md"], milestone: ["date", "title", "who", "note"], award: ["date", "award", "title", "who", "note"] };
+// Each time the team reached a goal: the date, who it was against and a few words.
+const cleanHits = (hits) => (Array.isArray(hits) ? hits : []).slice(0, 60).map((h) => ({ date: String(h?.date || ""), vs: String(h?.vs || "").slice(0, 80), note: String(h?.note || "").slice(0, 200) }))
+  .filter((h) => /^\d{4}-\d{2}-\d{2}$/.test(h.date));
+export async function listCheers(teamId) {
+  return toList(await F.getDocs(F.collection(db, "teams", teamId, "cheers")))
+    .filter((c) => CHEER_KEYS[c.kind])
+    .map((c) => ({ id: c.id, kind: c.kind, ...Object.fromEntries(CHEER_KEYS[c.kind].map((k) => [k, String(c[k] || "")])), ...(c.kind === "goal" ? { hits: cleanHits(c.hits) } : {}) }));
+}
+export async function saveCheer(teamId, id, data) {
+  const keys = CHEER_KEYS[data?.kind];
+  if (!keys) throw new Error("That isn't a birthday, milestone or award.");
+  const body = { kind: data.kind, ...Object.fromEntries(keys.map((k) => [k, String(data[k] || "")])), ...(data.kind === "goal" ? { hits: cleanHits(data.hits) } : {}), updatedAt: F.serverTimestamp() };
+  if (id) await F.setDoc(F.doc(db, "teams", teamId, "cheers", id), body);
+  else await F.addDoc(F.collection(db, "teams", teamId, "cheers"), body);
+}
+export const deleteCheer = (teamId, id) => F.deleteDoc(F.doc(db, "teams", teamId, "cheers", id));
+
+// ---------- a team's calendar events (training changes, team days and the like) ----------
+// Only this team's coaches and families, and the administrator, can read them (see firestore.rules).
+const EVENT_KEYS = ["date", "time", "kind", "title", "place", "note"];
+export async function listEvents(teamId) {
+  return toList(await F.getDocs(F.collection(db, "teams", teamId, "events")))
+    .map((e) => ({ id: e.id, ...Object.fromEntries(EVENT_KEYS.map((k) => [k, String(e[k] || "")])) }))
+    .filter((e) => /^\d{4}-\d{2}-\d{2}$/.test(e.date));
+}
+export async function saveEvent(teamId, id, data) {
+  const body = { ...Object.fromEntries(EVENT_KEYS.map((k) => [k, String(data[k] || "")])), updatedAt: F.serverTimestamp() };
+  if (id) await F.setDoc(F.doc(db, "teams", teamId, "events", id), body);
+  else await F.addDoc(F.collection(db, "teams", teamId, "events"), body);
+}
+export const deleteEvent = (teamId, id) => F.deleteDoc(F.doc(db, "teams", teamId, "events", id));

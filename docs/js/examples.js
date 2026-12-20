@@ -107,7 +107,7 @@ const FIRST_WEEK_BACK = 2; // the examples start two weeks ago, so there are pas
 // Everything for the three example teams. videos: the club's Skills library (or the preview's sample videos).
 export function buildExamples(videos = [], { year = new Date().getFullYear(), today = todayStr() } = {}) {
   const first = addDays(mondayOf(today), -7 * FIRST_WEEK_BACK);
-  const out = { teams: [], plans: {}, weeks: {}, homes: {}, lineups: {}, matches: {} };
+  const out = { teams: [], plans: {}, weeks: {}, homes: {}, lineups: {}, matches: {}, cheers: {}, events: {} };
   for (const def of DEFS) {
     out.teams.push({ id: def.id, name: def.name, year, example: true });
     const plan = planFor(def, year, videos);
@@ -130,6 +130,19 @@ export function buildExamples(videos = [], { year = new Date().getFullYear(), to
       round: `Round ${i + 1}`, notes: i === 2 ? "Please arrive 30 minutes before kick-off to warm up." : "",
       videos: i < 2 ? pick(videos, null, def.level, 1, new Set()) : [],
     }));
+    // Made-up celebrations: two birthdays coming up, an award and a milestone from the last match.
+    const played = addDays(sat, -7);
+    out.cheers[def.id] = [
+      { id: `${def.id}-c1`, kind: "birthday", name: "Player 4", md: addDays(today, 3).slice(5) },
+      { id: `${def.id}-c2`, kind: "birthday", name: "Player 8", md: addDays(today, 20).slice(5) },
+      { id: `${def.id}-c3`, kind: "award", date: played, award: "potm", title: "", who: "Player 2", note: "Kept the ball close and looked up before every pass." },
+      { id: `${def.id}-c4`, kind: "milestone", date: played, title: "10 games together as a team", who: "", note: "" },
+      { id: `${def.id}-g1`, kind: "goal", date: addDays(played, -14), title: "Keep a clean sheet", note: "", hits: [{ date: played, vs: `Sample City ${def.age}`, note: "" }] },
+      { id: `${def.id}-g2`, kind: "goal", date: addDays(played, -14), title: "Two different scorers", note: "", hits: [] },
+    ];
+    out.events[def.id] = [
+      { id: `${def.id}-e1`, date: addDays(sat, 4), time: "17:30", kind: "training", title: "Extra training session (example)", place: "Our home ground (example)", note: "" },
+    ];
     // Made-up labels on the positions, to show where a coach would put each child's first name.
     out.lineups[def.id] = plan.formations.map((f) => {
       const ps = positionsFor(parseFormation(f.formation, plan.format));

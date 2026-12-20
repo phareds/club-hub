@@ -18,6 +18,7 @@ import { PROVIDERS, PROVIDER_KEYS, aiSettings, activeProvider, keyFor, modelFor,
 import { exampleTemplates, isExampleId } from "./examples.js";
 import { SHEET_ACCEPT, MATCH_MAX, IMPORT_MAX, isDate, isTime, parseDate, parseTime, timeLabel, cleanMatch, mapLink, readSheet, fixturesFromRows } from "./fixtures.js";
 import { SAVES_ACCEPT, readSaves } from "./saves.js";
+import { GOAL_IDEAS, goalsList, goalHits, AWARDS, CHEER_MAX, MONTHS, awardName, birthdayLabel, birthdaysAhead, birthdaysByMonth, newestFirst, cleanCheer, cleanCheers, cheerNames, isMonthDay, monthDay } from "./cheers.js";
 import { judgeSave, isSoccerCollection } from "./judge.js";
 import { AGE_GROUPS, formatForAge, START_LEVELS, buildPlan, buildWeeks, WEEK_COUNT, WEEK_CHOICES, clubOrder, sessionIdea, SECONDARY, secondaryLabel, PROMPT_FOCUS, buildPrompts, clubIdeas } from "./starter.js";
 
@@ -171,8 +172,8 @@ async function loadSession() {
   if (!S.user) return;
   const [profile, teams, setup] = await Promise.all([B.getProfile(S.user.uid), B.listTeams(), B.getSetup()]);
   S.profile = profile; S.teams = teams; S.setup = setup;
-  S.board = null; S.matchCache = {}; S.ladderCache = {}; S.ladderUI = {}; S.saveUI = null; S.fxUI = null; S.boardVisit = false;
-  if (isApproved()) [S.coaches, S.features] = await Promise.all([B.listCoaches(), B.getFeatures().catch(() => ({ noticeboard: false, matches: false, ladder: true, socialLinks: false }))]);
+  S.board = null; S.matchCache = {}; S.ladderCache = {}; S.cheerCache = {}; S.eventCache = {}; S.calUI = {}; S.ladderUI = {}; S.saveUI = null; S.fxUI = null; S.boardVisit = false;
+  if (isApproved()) [S.coaches, S.features] = await Promise.all([B.listCoaches(), B.getFeatures().catch(() => ({ noticeboard: false, matches: false, ladder: true, socialLinks: false, celebrate: false }))]);
   await loadClubAI();
   S.mod = null; S.modShown = false;
   if (isAdmin() && !EX) {
@@ -220,7 +221,8 @@ async function ensureTeam(teamId) {
   if (S.teamCache[teamId]) return S.teamCache[teamId];
   const own = canSeeLineup(teamId); // children's names and Train at home are for this team's own families and coaches
   const [plan, weeks, lineup, home] = await Promise.all([B.getPlan(teamId), B.listWeeks(teamId),
-    own ? B.getLineup(teamId).catch(() => []) : [], own ? B.listHome(teamId).catch(() => []) : []]);
+    own ? B.getLineup(teamId).catch(() => []) : [], own ? B.listHome(teamId).catch(() => []) : [],
+    own && cheerOK(teamId) ? ensureCheers(teamId).catch(() => null) : null]); // names on birthdays and awards are kept from the AI too
   return (S.teamCache[teamId] = { plan, weeks, lineup, home });
 }
 
@@ -235,7 +237,7 @@ function renderChrome() {
     ? [["#home", "My team", ICONS.team], ["#skills", "Skills", ICONS.skills], ["#way", "Our way", ICONS.way], ...(isCoach() ? [["#coach", "Coach", ICONS.coach]] : []), ["#teams", "Teams", ICONS.teams], ...(isAdmin() ? [["#admin", "Admin", ICONS.admin]] : S.profile.role === "coach" ? [["#families", "Families", ICONS.families]] : []), ["#me", "Me", ICONS.me]]
     : [];
   nav.innerHTML = links.map(([href, label, icon]) => {
-    const active = href === "#home" ? route === "#home" || /^#(team|plan|planedit|athome|matches)-/.test(route) : href === "#coach" ? /^#(coach|start|start-.+|ai-settings|prompts|library|notices|saves|templates|templates-\d{4})$/.test(route) : href === "#admin" ? /^#(admin|settings)$/.test(route) : route.startsWith(href);
+    const active = href === "#home" ? route === "#home" || /^#(team|plan|planedit|athome|matches|cheers)-/.test(route) : href === "#coach" ? /^#(coach|start|start-.+|ai-settings|prompts|library|notices|saves|templates|templates-\d{4})$/.test(route) : href === "#admin" ? /^#(admin|settings)$/.test(route) : route.startsWith(href);
     return `<a href="${href}" class="${active ? "active" : ""}"${active ? ` aria-current="page"` : ""}><span class="ico" aria-hidden="true">${icon}</span><span>${label}</span></a>`;
   }).join("");
   document.body.classList.toggle("has-nav", links.length > 0);
@@ -288,6 +290,7 @@ async function render() {
       else if (h.startsWith("athome-")) html = await viewAtHome(h.slice(7));
       else if (h.startsWith("matches-")) html = await viewMatches(h.slice(8));
       else if (h.startsWith("ladder-")) html = await viewLadder(h.slice(7));
+      else if (h.startsWith("cheers-")) html = await viewCheers(h.slice(7));
       else if (h === "notices" && isCoach()) html = await viewNotices();
       else if (h === "saves" && isCoach() && socialOn()) html = await viewSaves();
       else if (h === "settings" && isAdmin()) html = viewSettings();
@@ -482,7 +485,7 @@ function weekCard(teamId, w, { highlight = false, related = [] } = {}) {
 async function viewTeam(teamId) {
   const t = teamById(teamId);
   if (!t) return `<div class="card"><h2>Team not found</h2><a href="#teams">See all teams</a></div>`;
-  const [{ plan, weeks }, , nextMatch] = await Promise.all([ensureTeam(teamId), ensureVideos(), nextMatchHTML(teamId)]);
+  const [{ plan, weeks }, , nextMatch, cheersNow] = await Promise.all([ensureTeam(teamId), ensureVideos(), nextMatchHTML(teamId), cheersSummary(teamId)]);
   const sorted = [...weeks].sort((a, b) => a.weekOf.localeCompare(b.weekOf));
   const thisMonday = mondayOf(todayStr());
   const past = sorted.filter((w) => w.weekOf <= thisMonday);
@@ -499,6 +502,7 @@ async function viewTeam(teamId) {
   return `${teamHead(t, "week", editor || copy ? `${editor ? `<button class="btn" data-action="newWeek" data-team="${esc(teamId)}">+ Add a week</button><a class="btn ghost" href="#start-${esc(teamId)}">Plan more weeks</a><a class="btn ghost" href="#planedit-${esc(teamId)}">${plan ? "Edit" : "Write"} Team Foundations</a>` : ""}${copy}` : "")}${prep}
     <h2 class="section">${current && current.weekOf <= thisMonday ? "This week" : "Next up"}</h2>
     ${current ? weekCard(teamId, current, { highlight: true, related: related(current) }) : `<div class="card"><p class="muted">No weekly focus posted yet.${editor ? " Tap “Add a week” to post the first one." : ""}</p></div>`}
+    ${cheersNow}
     ${nextMatch}
     ${upcoming.length ? `<h2 class="section">Coming up</h2>${upcoming.map((w) => weekCard(teamId, w)).join("")}` : ""}
     <h2 class="section">Team Foundations</h2>
@@ -1267,6 +1271,7 @@ async function freshLineups() {
   const ids = [...new Set([...teamsOfUser(S.profile), S.profile?.teamId].filter((t) => t && canSeeLineup(t)))];
   const got = await Promise.all(ids.map((t) => B.getLineup(t).catch(() => null)));
   S.freshLineups = Object.fromEntries(ids.map((t, i) => [t, got[i]]).filter(([, l]) => l));
+  await Promise.all(ids.filter(cheerOK).map((t) => ensureCheers(t).catch(() => null)));
 }
 async function redoProp(id, i) {
   const P = AI_PANELS[id], st = aiState(id), p = st.props?.[i];
@@ -1358,7 +1363,7 @@ async function viewAdmin() {
     ${clubAiCard()}
 
     <a class="card way-link" href="#settings"><strong>Club settings</strong>
-      <span class="muted">Switch optional parts on or off: the coaches' noticeboard (${featureOn("noticeboard") ? "on" : "off"}), matches (${featureOn("matches") ? "on" : "off"}), the ladder (${featureOn("ladder") ? "on" : "off"}) and video links that need an account (${featureOn("socialLinks") ? "on" : "off"}) on the team pages.</span>
+      <span class="muted">Switch optional parts on or off: the coaches' noticeboard (${featureOn("noticeboard") ? "on" : "off"}), matches (${featureOn("matches") ? "on" : "off"}), the ladder (${featureOn("ladder") ? "on" : "off"}), celebrations (${featureOn("celebrate") ? "on" : "off"}) and video links that need an account (${featureOn("socialLinks") ? "on" : "off"}) on the team pages.</span>
       <span class="more">Open Club settings →</span></a>
 
     ${modAdminCard()}
@@ -1746,6 +1751,7 @@ function knownKidNames() {
   if (E) add(E.lineup);
   for (const t of Object.values(S.teamCache || {})) add(t?.lineup);
   for (const l of Object.values(S.freshLineups || {})) add(l);
+  for (const list of Object.values(S.cheerCache || {})) out.push(...cheerNames(list)); // names on birthdays and awards too
   return out.filter((v) => v.trim());
 }
 setNameGuard(knownKidNames);
@@ -1826,6 +1832,7 @@ function teamHead(t, tab, actions = "") {
       ${canSeeLineup(t.id) ? `<a href="#athome-${esc(t.id)}" class="${tab === "home" ? "on" : ""}">Train at home</a>` : ""}
       ${matchesOn() ? `<a href="#matches-${esc(t.id)}" class="${tab === "matches" ? "on" : ""}">Matches</a>` : ""}
       ${ladderOn() ? `<a href="#ladder-${esc(t.id)}" class="${tab === "ladder" ? "on" : ""}">Ladder</a>` : ""}
+      ${celebrateOn() && canSeeLineup(t.id) ? `<a href="#cheers-${esc(t.id)}" class="${tab === "cheers" ? "on" : ""}">Celebrations</a>` : ""}
     </nav>`;
   return banner({
     photo: tab === "plan" || tab === "shape" ? PHOTOS.plan : PHOTOS.team,
@@ -3745,11 +3752,13 @@ const FEATURES = {
   matches: { title: "Matches", text: "A Matches tab on every team page with the team's fixture list: date, kick-off, opponent, home or away, the ground with a map link, and links to match videos. Coaches add matches one at a time or import a fixture list. The team's families can see it." },
   socialLinks: { title: "Videos that need an account to watch", text: "Lets coaches link to videos on Facebook, Instagram, TikTok and other sites where you need an account to watch, and import the videos they've saved there. While it's off, those links are hidden everywhere, coaches can't add new ones, and the import page is switched off. Nothing is deleted. YouTube, Vimeo and other open video sites always work." },
   ladder: { title: "Ladder", text: "A Ladder tab on every team page. Coaches add the link to their team's live ladder on PlayHQ or Dribl for each season, and families open it from there. Until a link is added, the tab says the ladder isn't up yet." },
+  celebrate: { title: "Celebrations", text: "A Celebrations tab on every team page where coaches add players' birthdays, team milestones and awards like player of the match. A birthday is a first name and the day only, never the year. Only that team's coaches and families can see it, and the names are never sent to the AI." },
 };
 const featureOn = (k) => S.features?.[k] === true;
 const boardOn = () => !EX && featureOn("noticeboard") && isCoach();
 const matchesOn = () => featureOn("matches");
 const ladderOn = () => featureOn("ladder");
+const celebrateOn = () => featureOn("celebrate");
 // Links to sites that need an account to watch (Facebook, Instagram, TikTok and the like) are off unless the
 // administrator switches them on. While off they're hidden, can't be added, and the import page is off.
 const socialOn = () => !EX && featureOn("socialLinks");
@@ -3881,18 +3890,6 @@ async function nextMatchHTML(teamId) {
   const next = list.find(isUpcoming);
   if (!next) return "";
   return `<h2 class="section">Next match</h2>${matchCard(teamId, next, { next: true })}<a class="more" href="#matches-${esc(teamId)}">See all matches →</a>`;
-}
-async function viewMatches(teamId) {
-  const t = teamById(teamId);
-  if (!t) return `<div class="card"><h2>Team not found</h2><a href="#teams">See all teams</a></div>`;
-  if (!matchesOn()) return `${teamHead(t, "matches")}<div class="card"><p class="muted">Matches aren't switched on.${isAdmin() ? ` You can switch them on in <a href="#settings">Club settings</a>.` : ""}</p></div>`;
-  const list = await ensureMatches(teamId);
-  const editor = canEditTeam(teamId);
-  const coming = list.filter(isUpcoming), played = list.filter((m) => !isUpcoming(m)).reverse();
-  return `${teamHead(t, "matches", editor ? `<button class="btn" data-action="newMatch" data-team="${esc(teamId)}">+ Add a match</button><button class="btn ghost" data-action="importFixtures" data-team="${esc(teamId)}">Import a fixture list</button>` : "")}
-    <h2 class="section">Coming up</h2>
-    ${coming.length ? coming.map((m, i) => matchCard(teamId, m, { next: i === 0 })).join("") : `<div class="card"><p class="muted">No matches coming up.${editor ? " Add them one at a time, or import the fixture list from PlayHQ, Dribl, a spreadsheet or a PDF." : ""}</p></div>`}
-    ${played.length ? `<h2 class="section">Played</h2>${played.map((m) => matchCard(teamId, m)).join("")}` : ""}`;
 }
 function matchVideoRow(v = {}) {
   return `<div class="link-row match-vid"><input name="vt" maxlength="${MATCH_MAX.title}" placeholder="Title (optional)" aria-label="Video title" value="${esc(v.title || "")}"><input name="vu" type="url" maxlength="500" placeholder="https://…" aria-label="Video link" value="${esc(v.url || "")}"><button type="button" class="x" data-action="matchRemoveVideo" aria-label="Remove this video link">✕</button></div>`;
@@ -4367,7 +4364,7 @@ const featureActions = {
     try { await B.deleteLadder(teamId, year); delete S.ladderCache[teamId]; toast("Ladder link removed"); render(); } catch (e) { fail(e); }
   },
   // Matches
-  newMatch: (el) => { if (canEditTeam(el.dataset.team)) openDialog(matchForm(el.dataset.team)); },
+  newMatch: (el) => { if (canEditTeam(el.dataset.team)) openDialog(matchForm(el.dataset.team, isDate(el.dataset.date) ? { date: el.dataset.date, time: "", opponent: "", homeAway: "", ground: "", address: "", round: "", notes: "", videos: [] } : undefined)); },
   editMatch: (el) => { const m = (S.matchCache?.[el.dataset.team] || []).find((x) => x.id === el.dataset.id); if (m && canEditTeam(el.dataset.team)) openDialog(matchForm(el.dataset.team, m)); },
   deleteMatch: async (el) => {
     if (!(await confirmBox("Delete this match?", "Yes, delete"))) return;
@@ -4441,8 +4438,8 @@ function savesCount() { const c = document.querySelector(".saves-count"); if (c)
 const featureChanges = {
   setFeature: async (el) => {
     if (!isAdmin() || !FEATURES[el.dataset.key]) return;
-    const next = { noticeboard: featureOn("noticeboard"), matches: featureOn("matches"), ladder: featureOn("ladder"), socialLinks: featureOn("socialLinks"), [el.dataset.key]: el.checked };
-    try { await B.saveFeatures(next); S.features = next; S.videos = null; S.allVideos = null; S.board = null; S.matchCache = {}; S.ladderCache = {}; toast(`${FEATURES[el.dataset.key].title} ${el.checked ? "switched on" : "switched off"}`); render(); }
+    const next = { noticeboard: featureOn("noticeboard"), matches: featureOn("matches"), ladder: featureOn("ladder"), socialLinks: featureOn("socialLinks"), celebrate: featureOn("celebrate"), [el.dataset.key]: el.checked };
+    try { await B.saveFeatures(next); S.features = next; S.videos = null; S.allVideos = null; S.board = null; S.matchCache = {}; S.ladderCache = {}; S.cheerCache = {}; toast(`${FEATURES[el.dataset.key].title} ${el.checked ? "switched on" : "switched off"}`); render(); }
     catch (e) { el.checked = !el.checked; fail(e); }
   },
   postTopic: (el) => { const box = el.closest("form")?.querySelector(".new-topic"); if (box) { box.hidden = el.value !== "__new"; if (!box.hidden) box.querySelector("input")?.focus(); } },
@@ -4543,12 +4540,387 @@ const featureForms = {
     if (scrubDeep({ o: m.opponent, n: m.notes, v: m.videos.map((x) => x.title) }, knownKidNames()).count)
       throw new Error("It looks like a child's name is in this match. Please take it out: everyone at the club can see the team's matches.");
     await B.saveMatch(teamId, id, m);
-    delete S.matchCache[teamId]; closeDialog(); toast(id ? "Match saved" : "Match added");
+    delete S.matchCache[teamId]; const cu = calUI(teamId); cu.day = m.date; cu.month = m.date.slice(0, 7);
+    closeDialog(); toast(id ? "Match saved" : "Match added");
   },
 };
-Object.assign(actions, featureActions);
-Object.assign(changes, featureChanges);
-Object.assign(forms, featureForms);
+// ---------------- celebrations: players' birthdays, team milestones and awards (Dec 2026) ----------------
+// Only this team's coaches and families (and the administrator) can see them, like the names on positions.
+// A birthday is a first name and the day only, never the year. These names are never sent to the AI.
+async function ensureCheers(teamId) {
+  const c = (S.cheerCache ||= {});
+  if (!c[teamId]) c[teamId] = cleanCheers(await B.listCheers(teamId));
+  return c[teamId];
+}
+const cheerOK = (teamId) => celebrateOn() && canSeeLineup(teamId);
+const soonLabel = (n) => (n === 0 ? "Today" : n === 1 ? "Tomorrow" : `In ${n} days`);
+const namesAnd = (list) => (list.length < 2 ? list.join("") : `${list.slice(0, -1).join(", ")} and ${list[list.length - 1]}`);
+function cheerTools(teamId, c) {
+  if (!canEditTeam(teamId)) return "";
+  return `<span class="row cheer-tools"><button type="button" class="btn small ghost" data-action="editCheer" data-team="${esc(teamId)}" data-id="${esc(c.id)}">Edit</button><button type="button" class="btn small ghost danger-text" data-action="deleteCheer" data-team="${esc(teamId)}" data-id="${esc(c.id)}">Remove</button></span>`;
+}
+function bdayRow(teamId, c, { soon = false } = {}) {
+  return `<li class="cheer-bday${soon && c.inDays === 0 ? " today" : ""}">
+    <span class="cheer-ico" aria-hidden="true">🎂</span>
+    <span class="cheer-tx"><strong>${esc(c.name)}</strong><span class="fine">${esc(birthdayLabel(c.md))}${soon ? ` · ${soonLabel(c.inDays)}` : ""}</span></span>
+    ${cheerTools(teamId, c)}</li>`;
+}
+function cheerCard(teamId, c) {
+  const award = c.kind === "award";
+  return `<article class="card cheer ${award ? "cheer-award" : "cheer-milestone"}">
+    <div class="week-head"><span class="when">${esc(prettyDate(c.date))}</span><span class="chip">${award ? esc(awardName(c)) : "Team milestone"}</span></div>
+    <h3><span class="cheer-ico" aria-hidden="true">${award ? "🏅" : "⭐"}</span> ${esc(award ? c.who : c.title)}</h3>
+    ${!award && c.who ? `<p class="cheer-who">${esc(c.who)}</p>` : ""}
+    ${c.note ? `<p>${escLines(c.note)}</p>` : ""}
+    ${canEditTeam(teamId) ? `<div class="row end">${cheerTools(teamId, c)}</div>` : ""}
+  </article>`;
+}
+// A team goal: what it is, how often the team has done it, and when.
+function goalCard(teamId, g) {
+  const editor = canEditTeam(teamId), n = g.hits.length;
+  const hit = (h, i) => `<li><span class="goal-tick" aria-hidden="true">✓</span><span>${esc(prettyDate(h.date))}${h.vs ? ` against ${esc(h.vs)}` : ""}${h.note ? `<span class="fine"> · ${esc(h.note)}</span>` : ""}</span>${editor ? `<button type="button" class="x" data-action="goalUnhit" data-team="${esc(teamId)}" data-id="${esc(g.id)}" data-i="${i}" aria-label="Take this one off">✕</button>` : ""}</li>`;
+  const list = (hs, from = 0) => `<ul class="goal-hits">${hs.map((h, i) => hit(h, i + from)).join("")}</ul>`;
+  return `<article class="card cheer cheer-goal">
+    <div class="week-head"><span class="chip">Team goal</span><span class="chip ${n ? "goal-done" : "ghost"}">${n ? `Done ${n === 1 ? "once" : n === 2 ? "twice" : `${n} times`}` : "Not done yet"}</span></div>
+    <h3><span class="cheer-ico" aria-hidden="true">🎯</span> ${esc(g.title)}</h3>
+    ${g.note ? `<p>${escLines(g.note)}</p>` : ""}
+    ${n ? list(g.hits.slice(0, 5)) : ""}
+    ${n > 5 ? `<details class="cheer-all"><summary>Earlier times (${n - 5})</summary>${list(g.hits.slice(5), 5)}</details>` : ""}
+    ${editor ? `<div class="row end wrap"><button type="button" class="btn small" data-action="goalHit" data-team="${esc(teamId)}" data-id="${esc(g.id)}">✓ We did it</button>${cheerTools(teamId, g)}</div>` : ""}
+  </article>`;
+}
+// Ticking off a goal: the date and, if the club uses Matches, the match it was in.
+function goalHitForm(teamId, g) {
+  const played = (S.matchCache?.[teamId] || []).filter((m) => m.date <= todayStr() && m.opponent && m.opponent !== "Bye").slice(-6).reverse();
+  const last = played[0];
+  return `<form data-form="goalHit" data-team="${esc(teamId)}" data-id="${esc(g.id)}" class="dlg-body stack">
+    <h2>We did it: ${esc(g.title)}</h2>
+    ${played.length ? `<label>Which match<select name="match" data-change="goalMatch"><option value="">Not a match, or another one</option>${played.map((m) => `<option value="${esc(m.date)}|${esc(m.opponent)}" ${m === last ? "selected" : ""}>${esc(prettyDate(m.date))} against ${esc(m.opponent)}</option>`).join("")}</select></label>` : ""}
+    <div class="row wrap"><label>Date<input type="date" name="date" required value="${esc(last?.date || todayStr())}"></label>
+      <label>Against (optional)<input name="vs" maxlength="${CHEER_MAX.vs}" value="${esc(last?.opponent || "")}" placeholder="e.g. Heidelberg United U10"></label></div>
+    <label>A few words (optional)<input name="note" maxlength="${CHEER_MAX.hitNote}" placeholder="e.g. Our defenders didn't let a shot through all game."></label>
+    <p class="err" hidden></p>
+    <div class="row end"><button type="button" class="btn ghost" data-action="closeDialog">Cancel</button><button class="btn">Tick it off</button></div>
+  </form>`;
+}
+// A short card on the team page: birthdays this week, and awards and milestones from the last two weeks.
+async function cheersSummary(teamId) {
+  if (!cheerOK(teamId)) return "";
+  const list = await ensureCheers(teamId).catch(() => []);
+  const today = todayStr(), since = addDays(today, -14);
+  const soon = birthdaysAhead(list, today, 7);
+  const recent = [...goalHits(list).map((h) => ({ ...h, kind: "hit" })), ...newestFirst(list, "award"), ...newestFirst(list, "milestone")]
+    .filter((c) => c.date <= today && c.date >= since).sort((a, b) => b.date.localeCompare(a.date)).slice(0, 4);
+  if (!soon.length && !recent.length) return "";
+  const lines = [
+    ...soon.map((c) => `🎂 ${c.inDays === 0 ? `Happy birthday, ${c.name}!` : `${c.name}'s birthday is ${c.inDays === 1 ? "tomorrow" : `on ${birthdayLabel(c.md)}`}`}`),
+    ...recent.map((c) => (c.kind === "hit" ? `🎯 Team goal reached: ${c.title}${c.vs ? ` against ${c.vs}` : ""}` : c.kind === "award" ? `🏅 ${c.who}: ${awardName(c)}` : `⭐ ${c.title}${c.who ? ` (${c.who})` : ""}`)),
+  ];
+  return `<h2 class="section">Celebrations</h2>
+    <a class="card link-card cheer-sum${soon.some((c) => c.inDays === 0) ? " accent" : ""}" href="#cheers-${esc(teamId)}">
+      <ul class="cheer-lines">${lines.map((l) => `<li>${esc(l)}</li>`).join("")}</ul>
+      <span class="more">See all celebrations →</span></a>`;
+}
+async function viewCheers(teamId) {
+  const t = teamById(teamId);
+  if (!t) return `<div class="card"><h2>Team not found</h2><a href="#teams">See all teams</a></div>`;
+  if (!celebrateOn()) return `${teamHead(t, "cheers")}<div class="card"><p class="muted">Celebrations aren't switched on.${isAdmin() ? ` You can switch them on in <a href="#settings">Club settings</a>.` : ""}</p></div>`;
+  if (!canSeeLineup(teamId)) return `${teamHead(t, "cheers")}<div class="card"><h2>Celebrations</h2><p class="muted">Only this team's coaches and families can see its celebrations.</p></div>`;
+  const list = await ensureCheers(teamId);
+  const editor = canEditTeam(teamId), today = todayStr();
+  const ahead = birthdaysAhead(list, today, 30), all = birthdaysByMonth(list);
+  const awards = newestFirst(list, "award"), miles = newestFirst(list, "milestone"), goals = goalsList(list);
+  const todays = ahead.filter((c) => c.inDays === 0).map((c) => c.name);
+  const add = (kind, label) => `<button class="btn${kind === "goal" ? "" : " ghost"}" data-action="newCheer" data-team="${esc(teamId)}" data-kind="${kind}">${label}</button>`;
+  const head = teamHead(t, "cheers", editor ? add("goal", "+ Set a team goal") + add("award", "+ Add an award") + add("milestone", "+ Add a milestone") + add("birthday", "+ Add a birthday") : "");
+  const have = new Set(goals.map((g) => g.title.toLowerCase()));
+  const ideas = editor ? GOAL_IDEAS.filter((x) => !have.has(x.toLowerCase())) : [];
+  const goalsHTML = `<h2 class="section">Team goals</h2>
+    <p class="muted goal-intro">Goals the coaches set for the team, like keeping a clean sheet. Each time the team does it, it's ticked off here.</p>
+    ${ideas.length ? `<div class="card stack goal-ideas"><h3>Ideas for team goals</h3><div class="chip-row">${ideas.map((x) => `<button type="button" class="chip-btn" data-action="newCheer" data-team="${esc(teamId)}" data-kind="goal" data-title="${esc(x)}">+ ${esc(x)}</button>`).join("")}</div></div>` : ""}
+    ${goals.length ? goals.map((g) => goalCard(teamId, g)).join("") : `<div class="card"><p class="muted">No team goals yet.${editor ? " Tap “Set a team goal”, or pick one of the ideas above." : ""}</p></div>`}`;
+  const hello = todays.length ? `<div class="card accent cheer-today"><span class="cheer-big" aria-hidden="true">🎂</span><div><h2>Happy birthday, ${esc(namesAnd(todays))}!</h2><p>From everyone at ${esc(t.name)}.</p></div></div>` : "";
+  const bdays = `<h2 class="section">Birthdays</h2>
+    <div class="card stack">
+      ${ahead.length ? `<h3>In the next 30 days</h3><ul class="cheer-list">${ahead.map((c) => bdayRow(teamId, c, { soon: true })).join("")}</ul>` : `<p class="muted">${all.length ? "No birthdays in the next 30 days." : `No birthdays added yet.${editor ? " Tap “Add a birthday” to add a player's first name and birthday, if the family is happy to share it." : ""}`}</p>`}
+      ${all.length ? `<details class="cheer-all"><summary>All birthdays (${all.length})</summary><ul class="cheer-list">${all.map((c) => bdayRow(teamId, c)).join("")}</ul></details>` : ""}
+    </div>`;
+  const section = (title, items, empty) => `<h2 class="section">${title}</h2>${items.length ? items.map((c) => cheerCard(teamId, c)).join("") : `<div class="card"><p class="muted">${empty}</p></div>`}`;
+  return `${head}${hello}
+    ${goalsHTML}
+    ${section("Awards", awards, `No awards yet.${editor ? " Tap “Add an award” for player of the match, the coach's award and more." : ""}`)}
+    ${section("Team milestones", miles, `No milestones yet.${editor ? " Tap “Add a milestone” for things like a first win, 10 games together or a player's first goal." : ""}`)}
+    ${bdays}
+    <p class="fine cheer-private">Only ${esc(t.name)}'s coaches and families can see this page. Birthdays show the day only, never the year.</p>`;
+}
+function cheerForm(teamId, kind, c) {
+  c = c || {};
+  const title = { goal: "team goal", birthday: "birthday", milestone: "team milestone", award: "award" }[kind];
+  const val = (k) => esc(c[k] || "");
+  const today = todayStr();
+  let body = "";
+  if (kind === "goal") {
+    body = `<label>Team goal<input name="title" required maxlength="${CHEER_MAX.title}" value="${val("title")}" placeholder="e.g. Keep a clean sheet, Two different scorers"></label>
+      <label>How we'll do it (optional)<textarea name="note" rows="3" maxlength="${CHEER_MAX.note}" placeholder="e.g. Everyone gets back behind the ball when we lose it.">${esc(c.note || "")}</textarea></label>
+      <p class="fine">Each time the team does it, tap “We did it” on the goal to tick it off with the date and the match.</p>`;
+  } else if (kind === "birthday") {
+    const mo = isMonthDay(c.md) ? +c.md.slice(0, 2) : 0, dy = isMonthDay(c.md) ? +c.md.slice(3) : 0;
+    body = `<label>Player's first name<input name="name" required maxlength="${CHEER_MAX.name}" autocomplete="off" value="${val("name")}" placeholder="e.g. Mia"></label>
+      <div class="row wrap"><label>Day<select name="day"><option value="">Day</option>${Array.from({ length: 31 }, (_, i) => `<option value="${i + 1}" ${dy === i + 1 ? "selected" : ""}>${i + 1}</option>`).join("")}</select></label>
+        <label>Month<select name="month"><option value="">Month</option>${MONTHS.map((m, i) => `<option value="${i + 1}" ${mo === i + 1 ? "selected" : ""}>${m}</option>`).join("")}</select></label></div>
+      <p class="fine">Just the day and month. The site never asks for the year a child was born. Please only add a birthday the family is happy to share.</p>`;
+  } else {
+    const who = kind === "award"
+      ? `<label>Who gets it<input name="who" required maxlength="${CHEER_MAX.who}" autocomplete="off" value="${val("who")}" placeholder="First name, e.g. Leo, or Leo and Ava"></label>`
+      : `<label>Player (only if it's one player's milestone)<input name="who" maxlength="${CHEER_MAX.who}" autocomplete="off" value="${val("who")}" placeholder="First name, e.g. Noah"></label>`;
+    body = `${kind === "award" ? `<label>Award<select name="award">${AWARDS.map(([k, l]) => `<option value="${k}" ${(c.award || "potm") === k ? "selected" : ""}>${esc(l)}</option>`).join("")}</select></label>
+      <label>Name of the award (needed for “Another award”, optional for the rest)<input name="title" maxlength="${CHEER_MAX.title}" value="${val("title")}" placeholder="e.g. Best clubperson, Golden boot"></label>`
+      : `<label>Milestone<input name="title" required maxlength="${CHEER_MAX.title}" value="${val("title")}" placeholder="e.g. Our first win, 10 games together, first goal"></label>`}
+      ${who}
+      <label>Date<input type="date" name="date" required value="${esc(c.date || today)}"></label>
+      <label>${kind === "award" ? "Why they got it (optional)" : "A few words (optional)"}<textarea name="note" rows="3" maxlength="${CHEER_MAX.note}">${esc(c.note || "")}</textarea></label>`;
+  }
+  return `<form data-form="cheer" data-team="${esc(teamId)}" data-id="${esc(c.id || "")}" data-kind="${kind}" class="dlg-body stack">
+    <h2>${c.id ? `Edit ${title}` : kind === "goal" ? "Set a team goal" : `Add a${kind === "award" ? "n" : ""} ${title}`}</h2>
+    ${body}
+    ${kind === "goal" ? "" : `<p class="fine">Use first names only. Only this team's coaches and families can see it, and it's never sent to the AI.</p>`}
+    <p class="err" hidden></p>
+    <div class="row end"><button type="button" class="btn ghost" data-action="closeDialog">Cancel</button><button class="btn">Save</button></div>
+  </form>`;
+}
+const cheerActions = {
+  newCheer: async (el) => {
+    const teamId = el.dataset.team, kind = el.dataset.kind;
+    if (!canEditTeam(teamId) || !["goal", "birthday", "milestone", "award"].includes(kind)) return;
+    openDialog(cheerForm(teamId, kind, el.dataset.title ? { title: el.dataset.title } : null));
+  },
+  goalHit: async (el) => {
+    const teamId = el.dataset.team, g = (S.cheerCache?.[teamId] || []).find((x) => x.id === el.dataset.id && x.kind === "goal");
+    if (!g || !canEditTeam(teamId)) return;
+    if (matchesOn()) await ensureMatches(teamId).catch(() => []);
+    openDialog(goalHitForm(teamId, g));
+  },
+  goalUnhit: async (el) => {
+    const teamId = el.dataset.team, g = (S.cheerCache?.[teamId] || []).find((x) => x.id === el.dataset.id && x.kind === "goal"), i = +el.dataset.i;
+    const h = g?.hits?.[i];
+    if (!h || !canEditTeam(teamId)) return;
+    if (!(await confirmBox(`Take off “${g.title}” on ${prettyDate(h.date)}?`, "Yes, take it off"))) return;
+    try { const { id, ...rest } = g; await B.saveCheer(teamId, id, { ...rest, hits: g.hits.filter((_, j) => j !== i) }); delete S.cheerCache[teamId]; toast("Taken off"); render(); } catch (e) { fail(e); }
+  },
+  editCheer: (el) => {
+    const c = (S.cheerCache?.[el.dataset.team] || []).find((x) => x.id === el.dataset.id);
+    if (c && canEditTeam(el.dataset.team)) openDialog(cheerForm(el.dataset.team, c.kind, c));
+  },
+  deleteCheer: async (el) => {
+    const teamId = el.dataset.team, c = (S.cheerCache?.[teamId] || []).find((x) => x.id === el.dataset.id);
+    if (!c || !canEditTeam(teamId)) return;
+    const what = c.kind === "birthday" ? `${c.name}'s birthday` : c.kind === "award" ? `${c.who}'s ${awardName(c)}` : `“${c.title}”`;
+    if (!(await confirmBox(`Remove ${what}?`, "Yes, remove"))) return;
+    try { await B.deleteCheer(teamId, c.id); delete S.cheerCache[teamId]; toast("Removed"); render(); } catch (e) { fail(e); }
+  },
+};
+const cheerForms = {
+  cheer: async (f) => {
+    const teamId = f.dataset.team, id = f.dataset.id || null, kind = f.dataset.kind;
+    if (!canEditTeam(teamId)) throw new Error("You can only change your own team's celebrations.");
+    const v = (n) => String(f.querySelector(`[name=${n}]`)?.value ?? "").trim();
+    let raw;
+    if (kind === "goal") {
+      if (!v("title")) throw new Error("Please say what the team goal is.");
+      const old = id ? (S.cheerCache?.[teamId] || []).find((x) => x.id === id) : null;
+      raw = { kind, date: old?.date || todayStr(), title: v("title"), note: v("note"), hits: old?.hits || [] };
+    } else if (kind === "birthday") {
+      if (!v("name")) throw new Error("Please type the player's first name.");
+      const day = +v("day"), month = +v("month");
+      if (!day || !month) throw new Error("Please choose the day and the month.");
+      const md = monthDay(month, day);
+      if (!isMonthDay(md)) throw new Error(`${MONTHS[month - 1]} doesn't have a ${day}th. Please check the day.`);
+      raw = { kind, name: v("name"), md };
+    } else if (kind === "milestone" || kind === "award") {
+      if (!isDate(v("date"))) throw new Error("Please choose the date.");
+      raw = { kind, date: v("date"), title: v("title"), who: v("who"), note: v("note"), award: v("award") };
+      if (kind === "milestone" && !raw.title) throw new Error("Please say what the milestone is.");
+      if (kind === "award" && !raw.who) throw new Error("Please say who gets the award.");
+      if (kind === "award" && raw.award === "other" && !raw.title) throw new Error("Please give the award a name.");
+    } else throw new Error("Something went wrong. Please try again.");
+    const c = cleanCheer(raw);
+    if (!c) throw new Error("Something's missing. Please check each box.");
+    await B.saveCheer(teamId, id, c);
+    delete S.cheerCache[teamId]; closeDialog();
+    toast(id ? "Saved" : kind === "goal" ? "Team goal set" : kind === "birthday" ? "Birthday added" : kind === "award" ? "Award added" : "Milestone added");
+  },
+  goalHit: async (f) => {
+    const teamId = f.dataset.team, g = (S.cheerCache?.[teamId] || []).find((x) => x.id === f.dataset.id && x.kind === "goal");
+    if (!g || !canEditTeam(teamId)) throw new Error("You can only change your own team's goals.");
+    const v = (n) => String(f.querySelector(`[name=${n}]`)?.value ?? "").trim();
+    if (!isDate(v("date"))) throw new Error("Please choose the date.");
+    if (g.hits.length >= CHEER_MAX.hits) throw new Error("This goal has been ticked off as many times as it can hold. Wonderful!");
+    const { id, ...rest } = g;
+    const c = cleanCheer({ ...rest, hits: [{ date: v("date"), vs: v("vs"), note: v("note") }, ...g.hits] });
+    await B.saveCheer(teamId, id, c);
+    delete S.cheerCache[teamId]; closeDialog(); toast(`Ticked off: ${g.title}`);
+  },
+};
+
+// ---------------- the match calendar: matches, the team's own events and birthdays, month by month (Dec 2026) ----------------
+// Events (training changes, team days and the like) are only for this team's coaches and families, like Celebrations.
+const EVENT_KINDS = [["training", "Training"], ["social", "Team event"], ["club", "Club event"], ["other", "Other"]];
+const EVENT_MAX = { title: 80, place: 120, note: 500 };
+const eventKind = (k) => (EVENT_KINDS.find(([x]) => x === k) || EVENT_KINDS[3]);
+async function ensureEvents(teamId) {
+  if (!canSeeLineup(teamId)) return [];
+  const c = (S.eventCache ||= {});
+  if (!c[teamId]) c[teamId] = (await B.listEvents(teamId)).filter((e) => isDate(e.date) && e.title).sort((a, b) => (a.date + a.time).localeCompare(b.date + b.time));
+  return c[teamId];
+}
+function eventCard(teamId, e) {
+  const editor = canEditTeam(teamId), [, label] = eventKind(e.kind);
+  const map = e.place ? mapLink({ ground: e.place }) : "";
+  return `<article class="card event ev-${esc(eventKind(e.kind)[0])}">
+    <div class="week-head"><span class="when">${esc(prettyDate(e.date))}${e.time ? ` · ${esc(timeLabel(e.time))}` : ""}</span><span class="chip">${esc(label)}</span></div>
+    <h3>${esc(e.title)}</h3>
+    ${e.place ? `<p class="match-where"><span aria-hidden="true">📍</span> ${esc(e.place)}${map ? ` · <a href="${esc(map)}" target="_blank" rel="noopener noreferrer">Open in Maps</a>` : ""}</p>` : ""}
+    ${e.note ? `<p>${escLines(e.note)}</p>` : ""}
+    ${editor ? `<div class="row end"><button class="btn small ghost" data-action="editEvent" data-team="${esc(teamId)}" data-id="${esc(e.id)}">Edit</button><button class="btn small ghost danger-text" data-action="deleteEvent" data-team="${esc(teamId)}" data-id="${esc(e.id)}">Delete</button></div>` : ""}
+  </article>`;
+}
+function eventForm(teamId, e) {
+  e = e || { date: todayStr(), time: "", kind: "training", title: "", place: "", note: "" };
+  return `<form data-form="event" data-team="${esc(teamId)}" data-id="${esc(e.id || "")}" class="dlg-body stack">
+    <h2>${e.id ? "Edit event" : "Add an event"}</h2>
+    <label>What's on<input name="title" required maxlength="${EVENT_MAX.title}" value="${esc(e.title)}" placeholder="e.g. Training moved to Thursday, Team photo day"></label>
+    <label>Kind of event<select name="kind">${EVENT_KINDS.map(([k, l]) => `<option value="${k}" ${e.kind === k ? "selected" : ""}>${l}</option>`).join("")}</select></label>
+    <div class="row wrap"><label>Date<input type="date" name="date" required value="${esc(e.date)}"></label><label>Time (optional)<input type="time" name="time" value="${esc(e.time)}"></label></div>
+    <label>Where (optional)<input name="place" maxlength="${EVENT_MAX.place}" value="${esc(e.place)}" placeholder="e.g. La Trobe University Sports Fields"></label>
+    <label>Notes for families (optional)<textarea name="note" rows="3" maxlength="${EVENT_MAX.note}">${esc(e.note)}</textarea></label>
+    <p class="fine">Only this team's coaches and families can see the team's events.</p>
+    <p class="err" hidden></p>
+    <div class="row end"><button type="button" class="btn ghost" data-action="closeDialog">Cancel</button><button class="btn">Save event</button></div>
+  </form>`;
+}
+const ymOf = (d) => d.slice(0, 7);
+const ymStep = (ym, n) => { const [y, m] = ym.split("-").map(Number); const d = new Date(y, m - 1 + n, 1); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`; };
+const ymLabel = (ym) => { const [y, m] = ym.split("-").map(Number); return `${MONTHS[m - 1]} ${y}`; };
+function calUI(teamId) {
+  const u = (S.calUI ||= {});
+  if (!u[teamId]) { const t = todayStr(); u[teamId] = { view: "cal", month: ymOf(t), day: t }; }
+  return u[teamId];
+}
+// Everything on each day of the calendar: matches, events and (where Celebrations are on) birthdays.
+function calItems(teamId, matches, events, cheers, from, to) {
+  const by = {};
+  const put = (d, it) => { if (d >= from && d <= to) (by[d] ||= []).push(it); };
+  for (const m of matches) put(m.date, { k: "match", label: m.opponent === "Bye" ? "Bye" : m.opponent ? `vs ${m.opponent}` : "Match", m });
+  for (const e of events) put(e.date, { k: "event", label: e.title, e });
+  for (const c of cheers.filter((x) => x.kind === "birthday")) {
+    for (let y = +from.slice(0, 4); y <= +to.slice(0, 4); y++) {
+      const leap = (y % 4 === 0 && y % 100 !== 0) || y % 400 === 0;
+      const md = c.md === "02-29" && !leap ? "02-28" : c.md;
+      put(`${y}-${md}`, { k: "bday", label: `🎂 ${c.name}`, c });
+    }
+  }
+  return by;
+}
+function calendarHTML(teamId, by, u) {
+  const [y, m] = u.month.split("-").map(Number);
+  const first = new Date(y, m - 1, 1), lead = (first.getDay() + 6) % 7, days = new Date(y, m, 0).getDate();
+  const cells = Math.ceil((lead + days) / 7) * 7, today = todayStr();
+  const out = [];
+  for (let i = 0; i < cells; i++) {
+    const d = addDays(`${u.month}-01`, i - lead), items = by[d] || [], other = ymOf(d) !== u.month;
+    const said = items.map((it) => it.label).join(", ");
+    out.push(`<button type="button" class="cal-day${other ? " out" : ""}${d === today ? " today" : ""}${d === u.day ? " on" : ""}" data-action="calDay" data-team="${esc(teamId)}" data-day="${d}" aria-pressed="${d === u.day}" aria-label="${esc(prettyDate(d))}${said ? `: ${esc(said)}` : ""}">
+      <span class="cal-n">${+d.slice(8)}</span>
+      ${items.slice(0, 3).map((it) => `<span class="cal-it cal-${it.k}"><span class="cal-dot" aria-hidden="true"></span><span class="cal-tx">${esc(it.label)}</span></span>`).join("")}
+      ${items.length > 3 ? `<span class="cal-more">+${items.length - 3}</span>` : ""}
+    </button>`);
+  }
+  return `<div class="card cal">
+    <div class="row between cal-top">
+      <button type="button" class="btn small ghost" data-action="calMonth" data-team="${esc(teamId)}" data-step="-1" aria-label="Previous month">‹</button>
+      <h2 class="cal-title">${esc(ymLabel(u.month))}</h2>
+      <button type="button" class="btn small ghost" data-action="calMonth" data-team="${esc(teamId)}" data-step="1" aria-label="Next month">›</button>
+    </div>
+    <div class="cal-grid" role="group" aria-label="${esc(ymLabel(u.month))}">
+      ${["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"].map((w) => `<span class="cal-wd" aria-hidden="true">${w}</span>`).join("")}
+      ${out.join("")}
+    </div>
+    <div class="row between wrap cal-key"><span class="fine"><span class="cal-dot cal-match" aria-hidden="true"></span> Match <span class="cal-dot cal-event" aria-hidden="true"></span> Event${cheerList(teamId).some((c) => c.kind === "birthday") ? ` <span class="cal-dot cal-bday" aria-hidden="true"></span> Birthday` : ""}</span>
+      ${ymOf(today) !== u.month || u.day !== today ? `<button type="button" class="btn small ghost" data-action="calToday" data-team="${esc(teamId)}">Today</button>` : ""}</div>
+  </div>`;
+}
+const cheerList = (teamId) => (cheerOK(teamId) ? S.cheerCache?.[teamId] || [] : []);
+async function viewMatches(teamId) {
+  const t = teamById(teamId);
+  if (!t) return `<div class="card"><h2>Team not found</h2><a href="#teams">See all teams</a></div>`;
+  if (!matchesOn()) return `${teamHead(t, "matches")}<div class="card"><p class="muted">Matches aren't switched on.${isAdmin() ? ` You can switch them on in <a href="#settings">Club settings</a>.` : ""}</p></div>`;
+  const [list, events] = await Promise.all([ensureMatches(teamId), ensureEvents(teamId).catch(() => []), cheerOK(teamId) ? ensureCheers(teamId).catch(() => []) : null]);
+  const editor = canEditTeam(teamId), own = canSeeLineup(teamId), u = calUI(teamId);
+  const actions = editor ? `<button class="btn" data-action="newMatch" data-team="${esc(teamId)}">+ Add a match</button>${own ? `<button class="btn ghost" data-action="newEvent" data-team="${esc(teamId)}">+ Add an event</button>` : ""}<button class="btn ghost" data-action="importFixtures" data-team="${esc(teamId)}">Import a fixture list</button>` : "";
+  const views = `<div class="row wrap cal-views" role="group" aria-label="Show matches as">${[["cal", "Calendar"], ["list", "List"]].map(([k, l]) => `<button type="button" class="btn small ${u.view === k ? "" : "ghost"}" data-action="calView" data-team="${esc(teamId)}" data-view="${k}" aria-pressed="${u.view === k}">${l}</button>`).join("")}</div>`;
+  if (u.view === "list") {
+    const coming = list.filter(isUpcoming), played = list.filter((m) => !isUpcoming(m)).reverse();
+    const evSoon = events.filter((e) => e.date >= todayStr());
+    return `${teamHead(t, "matches", actions)}${views}
+    <h2 class="section">Coming up</h2>
+    ${coming.length ? coming.map((m, i) => matchCard(teamId, m, { next: i === 0 })).join("") : `<div class="card"><p class="muted">No matches coming up.${editor ? " Add them one at a time, or import the fixture list from PlayHQ, Dribl, a spreadsheet or a PDF." : ""}</p></div>`}
+    ${evSoon.length ? `<h2 class="section">Events coming up</h2>${evSoon.map((e) => eventCard(teamId, e)).join("")}` : ""}
+    ${played.length ? `<h2 class="section">Played</h2>${played.map((m) => matchCard(teamId, m)).join("")}` : ""}`;
+  }
+  const from = addDays(`${u.month}-01`, -7), to = addDays(`${ymStep(u.month, 1)}-01`, 7);
+  const by = calItems(teamId, list, events, cheerList(teamId), from, to);
+  const items = by[u.day] || [];
+  const dayAdd = editor ? `<div class="row wrap"><button type="button" class="btn small ghost" data-action="newMatch" data-team="${esc(teamId)}" data-date="${u.day}">+ Add a match on this day</button>${own ? `<button type="button" class="btn small ghost" data-action="newEvent" data-team="${esc(teamId)}" data-date="${u.day}">+ Add an event on this day</button>` : ""}</div>` : "";
+  const bdays = items.filter((it) => it.k === "bday").map((it) => it.c.name);
+  const next = list.find(isUpcoming);
+  return `${teamHead(t, "matches", actions)}${views}
+    ${calendarHTML(teamId, by, u)}
+    <h2 class="section">${esc(prettyDate(u.day))}</h2>
+    ${bdays.length ? `<div class="card cheer-sum"><p>🎂 ${esc(namesAnd(bdays))}'s birthday</p></div>` : ""}
+    ${items.filter((it) => it.k === "match").map((it) => matchCard(teamId, it.m, { next: it.m === next })).join("")}
+    ${items.filter((it) => it.k === "event").map((it) => eventCard(teamId, it.e)).join("")}
+    ${items.length ? "" : `<div class="card"><p class="muted">Nothing on this day.${next && next.date > u.day ? ` The next match is on ${esc(prettyDate(next.date))}.` : ""}</p></div>`}
+    ${dayAdd}`;
+}
+const calActions = {
+  calView: (el) => { calUI(el.dataset.team).view = el.dataset.view === "list" ? "list" : "cal"; render(); },
+  calMonth: (el) => { const u = calUI(el.dataset.team); u.month = ymStep(u.month, +el.dataset.step || 0); u.day = `${u.month}-01`; const t = todayStr(); if (ymOf(t) === u.month) u.day = t; render(); },
+  calToday: (el) => { const u = calUI(el.dataset.team), t = todayStr(); u.month = ymOf(t); u.day = t; render(); },
+  calDay: (el) => { const u = calUI(el.dataset.team), d = el.dataset.day; if (!isDate(d)) return; u.day = d; u.month = ymOf(d); render(); },
+  newEvent: (el) => { const teamId = el.dataset.team; if (!canEditTeam(teamId) || !canSeeLineup(teamId)) return; openDialog(eventForm(teamId, isDate(el.dataset.date) ? { date: el.dataset.date, time: "", kind: "training", title: "", place: "", note: "" } : null)); },
+  editEvent: (el) => { const e = (S.eventCache?.[el.dataset.team] || []).find((x) => x.id === el.dataset.id); if (e && canEditTeam(el.dataset.team)) openDialog(eventForm(el.dataset.team, e)); },
+  deleteEvent: async (el) => {
+    const teamId = el.dataset.team, e = (S.eventCache?.[teamId] || []).find((x) => x.id === el.dataset.id);
+    if (!e || !canEditTeam(teamId) || !(await confirmBox(`Delete “${e.title}”?`, "Yes, delete"))) return;
+    try { await B.deleteEvent(teamId, e.id); delete S.eventCache[teamId]; toast("Event deleted"); render(); } catch (err) { fail(err); }
+  },
+};
+const calForms = {
+  event: async (f) => {
+    const teamId = f.dataset.team, id = f.dataset.id || null;
+    if (!canEditTeam(teamId) || !canSeeLineup(teamId)) throw new Error("You can only change your own team's events.");
+    const v = (n) => String(f.querySelector(`[name=${n}]`)?.value ?? "").trim();
+    if (!v("title")) throw new Error("Please say what's on.");
+    if (!isDate(v("date"))) throw new Error("Please choose the date.");
+    const time = v("time");
+    if (time && !isTime(time)) throw new Error("Please check the time.");
+    const e = { date: v("date"), time, kind: eventKind(v("kind"))[0], title: v("title").slice(0, EVENT_MAX.title), place: v("place").slice(0, EVENT_MAX.place), note: v("note").slice(0, EVENT_MAX.note) };
+    await B.saveEvent(teamId, id, e);
+    delete S.eventCache[teamId]; const u = calUI(teamId); u.day = e.date; u.month = ymOf(e.date);
+    closeDialog(); toast(id ? "Event saved" : "Event added");
+  },
+};
+const cheerChanges = {
+  goalMatch: (el) => {
+    const f = el.closest("form"), [date, vs] = String(el.value || "").split("|");
+    if (!f || !isDate(date)) return;
+    f.querySelector("[name=date]").value = date; f.querySelector("[name=vs]").value = vs || "";
+  },
+};
+
+Object.assign(actions, featureActions, cheerActions, calActions);
+Object.assign(changes, featureChanges, cheerChanges);
+Object.assign(forms, featureForms, cheerForms, calForms);
 
 // Keep each part's "Saved" or "Not saved yet" up to date while the coach edits.
 for (const ev of ["input", "change", "click", "pointerup", "keyup"]) document.addEventListener(ev, () => { if (E) queueParts(); }, true);

@@ -128,8 +128,32 @@ function sampleData() {
       v9: { title: "Keeper: catching the ball (Facebook sample)", url: "https://www.facebook.com/", skill: "goalkeeping", level: "beginner", description: "Make a W with your hands.", good: 0, ok: 1, notUseful: 1 },
     },
     myRatings: { "u-parent": { v1: "good" } },
-    // Optional features the administrator switches on in Club settings. Both start off.
-    features: { noticeboard: false, matches: false },
+    // Optional features the administrator switches on in Club settings. The noticeboard and matches start off.
+    // Matches and Celebrations start off on the real site; they are on here so the preview shows them.
+    features: { noticeboard: false, matches: true, celebrate: true },
+    // Celebrations for the U10 Lions: made-up first names and days only (never a year of birth).
+    cheers: {
+      t1: {
+        c1: { kind: "birthday", name: "Mia", md: todayStr().slice(5) },
+        c2: { kind: "birthday", name: "Leo", md: addDays(todayStr(), 9).slice(5) },
+        c3: { kind: "birthday", name: "Ava", md: addDays(todayStr(), 45).slice(5) },
+        c4: { kind: "birthday", name: "Noah", md: addDays(todayStr(), 200).slice(5) },
+        c5: { kind: "award", date: addDays(wk, -2), award: "potm", title: "", who: "Leo", note: "Never stopped running and won the ball back three times in the second half." },
+        c6: { kind: "award", date: addDays(wk, -9), award: "spirit", title: "", who: "Ava", note: "First to help a teammate up every time." },
+        c7: { kind: "milestone", date: addDays(wk, -2), title: "Our first win of the season", who: "", note: "3 to 2 against Heidelberg United. Every player touched the ball in the build-up to the winner." },
+        c8: { kind: "milestone", date: addDays(wk, -9), title: "First goal at this club", who: "Noah", note: "" },
+        g1: { kind: "goal", date: addDays(wk, -20), title: "Keep a clean sheet", note: "Everyone defends, even the strikers.", hits: [{ date: addDays(wk, -9), vs: "Northcote City U10", note: "" }] },
+        g2: { kind: "goal", date: addDays(wk, -20), title: "Two different scorers", note: "", hits: [{ date: addDays(wk, -2), vs: "Heidelberg United U10", note: "Leo and Ava both scored." }, { date: addDays(wk, -9), vs: "Northcote City U10", note: "" }] },
+        g3: { kind: "goal", date: addDays(wk, -6), title: "Five passes before a shot", note: "Keep the ball and be patient.", hits: [] },
+      },
+    },
+    // Calendar events for the U10 Lions (only that team's coaches and families see them).
+    events: {
+      t1: {
+        e1: { date: addDays(wk, 3), time: "17:30", kind: "training", title: "Training moved to Thursday", place: "La Trobe University Sports Fields", note: "The usual Wednesday session moves this week." },
+        e2: { date: addDays(wk, 13), time: "12:00", kind: "social", title: "End of season sausage sizzle", place: "Club rooms", note: "Families welcome. Please bring a plate to share." },
+      },
+    },
     ladders: { t1: { [yr - 1]: { url: "https://www.playhq.com/", note: "Sample link for last season" } } },
     board: {
       b1: { topic: "General", title: "Welcome to the coaches' noticeboard", body: "Ask for help, share what worked at training and post club news here. Only the club's coaches can see it.", pinned: true, createdBy: "u-admin", createdAt: now - 6 * 864e2,
@@ -256,7 +280,7 @@ export async function changeTeam(teamId, { rejoin = false } = {}) {
   Object.assign(db.users[current], rejoin ? { teamId, status: "pending", email: emailOf(current) } : { teamId });
 }
 export async function deleteTeam(id) {
-  delete (db.matches ||= {})[id]; delete (db.ladders ||= {})[id];
+  delete (db.matches ||= {})[id]; delete (db.ladders ||= {})[id]; delete (db.cheers ||= {})[id]; delete (db.events ||= {})[id];
   delete db.teams[id]; delete db.plans[id]; delete db.weeks[id]; delete db.lineups[id]; delete (db.homes ||= {})[id];
   for (const [e, i] of Object.entries(db.invites)) if (i.teamId === id) delete db.invites[e];
 }
@@ -355,8 +379,8 @@ export async function deleteLibraryItem(id) { delete db.library[id]; }
 
 // ---------- optional features (the administrator switches them on in Club settings) ----------
 const bool = (v) => v === true;
-export const getFeatures = async () => delay({ noticeboard: bool(db.features?.noticeboard), matches: bool(db.features?.matches), ladder: db.features?.ladder !== false, socialLinks: bool(db.features?.socialLinks) });
-export async function saveFeatures({ noticeboard, matches, ladder, socialLinks }) { db.features = { noticeboard: !!noticeboard, matches: !!matches, ladder: ladder !== false, socialLinks: !!socialLinks }; }
+export const getFeatures = async () => delay({ noticeboard: bool(db.features?.noticeboard), matches: bool(db.features?.matches), ladder: db.features?.ladder !== false, socialLinks: bool(db.features?.socialLinks), celebrate: bool(db.features?.celebrate) });
+export async function saveFeatures({ noticeboard, matches, ladder, socialLinks, celebrate }) { db.features = { noticeboard: !!noticeboard, matches: !!matches, ladder: ladder !== false, socialLinks: !!socialLinks, celebrate: !!celebrate }; }
 // ---------- a team's ladder links, one for each year (club members read; the team's coaches and the administrator change them) ----------
 export const listLadders = async (teamId) => delay(Object.entries((db.ladders ||= {})[teamId] || {}).map(([year, l]) => ({ year: +year, ...clone(l) })));
 export async function saveLadder(teamId, year, data) { ((db.ladders ||= {})[teamId] ||= {})[year] = clone(data); }
@@ -381,3 +405,18 @@ export async function deleteBoardReply(postId, id) { delete db.board[postId]?.re
 export const listMatches = async (teamId) => delay(Object.entries((db.matches ||= {})[teamId] || {}).map(([id, m]) => ({ id, ...clone(m) })));
 export async function saveMatch(teamId, id, data) { ((db.matches ||= {})[teamId] ||= {})[id || "m" + nextId++] = clone(data); }
 export async function deleteMatch(teamId, id) { delete ((db.matches ||= {})[teamId] || {})[id]; }
+// ---------- a team's celebrations: birthdays, milestones and awards (only this team's coaches and families, and the administrator, read them) ----------
+const canSeeTeam = (teamId) => { const u = db.users[current]; return !!u && u.status === "approved" && (u.role === "admin" || u.teamId === teamId || (u.teamIds || []).includes(teamId)); };
+export async function listCheers(teamId) {
+  if (!canSeeTeam(teamId)) throw new Error("Missing or insufficient permissions.");
+  return delay(Object.entries((db.cheers ||= {})[teamId] || {}).map(([id, c]) => ({ id, ...clone(c) })));
+}
+export async function saveCheer(teamId, id, data) { ((db.cheers ||= {})[teamId] ||= {})[id || "c" + nextId++] = clone(data); }
+export async function deleteCheer(teamId, id) { delete ((db.cheers ||= {})[teamId] || {})[id]; }
+// ---------- a team's calendar events (only this team's coaches and families, and the administrator, read them) ----------
+export async function listEvents(teamId) {
+  if (!canSeeTeam(teamId)) throw new Error("Missing or insufficient permissions.");
+  return delay(Object.entries((db.events ||= {})[teamId] || {}).map(([id, e]) => ({ id, ...clone(e) })));
+}
+export async function saveEvent(teamId, id, data) { ((db.events ||= {})[teamId] ||= {})[id || "e" + nextId++] = clone(data); }
+export async function deleteEvent(teamId, id) { delete ((db.events ||= {})[teamId] || {})[id]; }
