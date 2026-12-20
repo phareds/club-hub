@@ -1517,3 +1517,11 @@ button[aria-pressed="true"], button[aria-pressed="true"]:hover {
   .form-tabs { padding: 8px 8px 0; }
 }
 @media (prefers-reduced-motion: reduce) { .btn, .view-tabs button, .tabs a, .form-tabs button { transition: none; } }
+}
+
+/* ---------- a drill from a video, photo or file: the AI's drawing, and words for each step ---------- */
+.bview-cap { margin: 8px 0 0; font-size: 14px; line-height: 1.45; min-height: 1.45em; }
+.bed-cap { font-size: 14px; }
+.bed-cap input { width: 100%; }
+.ai-board { display: grid; gap: 6px; }
+.ai-board .bview { margin: 4px 0; max-width: 520px; }
