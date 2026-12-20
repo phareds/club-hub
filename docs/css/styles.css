@@ -1545,3 +1545,28 @@ button[aria-pressed="true"], button[aria-pressed="true"]:hover {
 .bed-cap input { width: 100%; }
 .ai-board { display: grid; gap: 6px; }
 .ai-board .bview { margin: 4px 0; max-width: 520px; }
+
+/* ---------- AI at work: a sign on screen while Club AI (or the coach's own AI) is busy (20 Dec 2026) ---------- */
+.ai-busy { position: fixed; inset: 0 0 auto 0; z-index: 60; pointer-events: none; }
+.ai-busy-bar { position: fixed; left: 0; right: 0; top: 0; height: 3px; overflow: hidden; opacity: 0; transition: opacity .2s; }
+.ai-busy-bar::before { content: ""; position: absolute; top: 0; bottom: 0; width: 40%; left: -40%; background: linear-gradient(90deg, transparent, #ff2e45, #ff8a3d, #8b5cff, transparent); animation: aiSweep 1.3s ease-in-out infinite; }
+.ai-busy-pill { position: fixed; left: 50%; bottom: 24px; transform: translate(-50%, 20px); display: flex; align-items: center; gap: 12px; max-width: min(92vw, 420px);
+  padding: 10px 18px 10px 12px; border-radius: 999px; color: #fff; background: rgba(20,23,40,.96); border: 1px solid rgba(255,90,60,.55);
+  box-shadow: 0 0 0 1px rgba(255,255,255,.04) inset, 0 12px 34px rgba(0,0,0,.55), 0 0 24px rgba(255,74,56,.35); opacity: 0; transition: opacity .2s, transform .25s; }
+.ai-busy.show .ai-busy-pill { opacity: 1; transform: translate(-50%, 0); }
+.ai-busy.show .ai-busy-bar { opacity: 1; }
+.ai-busy.done .ai-busy-bar, .ai-busy.failed .ai-busy-bar { opacity: 0; }
+.ai-orb { flex: none; width: 26px; height: 26px; border-radius: 50%; background: conic-gradient(from 0deg, #ff2e45, #ff8a3d, #8b5cff, #ff2e45); animation: aiSpin 1s linear infinite;
+  -webkit-mask: radial-gradient(circle, transparent 7px, #000 8px); mask: radial-gradient(circle, transparent 7px, #000 8px); }
+.ai-busy.done .ai-orb { animation: none; background: #3ad17f; -webkit-mask: none; mask: none; position: relative; }
+.ai-busy.done .ai-orb::after { content: "✓"; position: absolute; inset: 0; display: grid; place-items: center; color: #0b2a18; font-weight: 800; font-size: 15px; }
+.ai-busy.done .ai-busy-pill { border-color: rgba(58,209,127,.6); box-shadow: 0 12px 34px rgba(0,0,0,.55), 0 0 22px rgba(58,209,127,.35); }
+.ai-busy.failed .ai-orb { animation: none; background: #ff4a5c; -webkit-mask: none; mask: none; position: relative; }
+.ai-busy.failed .ai-orb::after { content: "!"; position: absolute; inset: 0; display: grid; place-items: center; color: #fff; font-weight: 800; font-size: 15px; }
+.ai-busy-tx { display: flex; flex-direction: column; min-width: 0; line-height: 1.25; }
+.ai-busy-tx strong { font-size: .95rem; }
+.ai-busy-sub { font-size: .8rem; color: #b9bfd2; }
+@keyframes aiSpin { to { transform: rotate(360deg); } }
+@keyframes aiSweep { to { left: 100%; } }
+@media (max-width: 720px) { .ai-busy-pill { bottom: calc(84px + env(safe-area-inset-bottom)); } }
+@media (prefers-reduced-motion: reduce) { .ai-orb { animation-duration: 3s; } .ai-busy-bar::before { animation-duration: 3s; } }
