@@ -130,18 +130,30 @@ export function buildExamples(videos = [], { year = new Date().getFullYear(), to
       round: `Round ${i + 1}`, notes: i === 2 ? "Please arrive 30 minutes before kick-off to warm up." : "",
       videos: i < 2 ? pick(videos, null, def.level, 1, new Set()) : [],
     }));
-    // Made-up celebrations: two birthdays coming up, an award and a milestone from the last match.
-    const played = addDays(sat, -7);
+    // Made-up celebrations: birthdays through the year (two coming up soon), awards and milestones from the
+    // matches played, and team goals with the matches where the team did them.
+    const played = addDays(sat, -7), played2 = addDays(sat, -14);
+    const bdays = [[3, 4], [20, 8], [-12, 1], [41, 11], [68, 6], [97, 3], [133, 10], [171, 5], [212, 9], [256, 2], [301, 7], [338, 12]];
     out.cheers[def.id] = [
-      { id: `${def.id}-c1`, kind: "birthday", name: "Player 4", md: addDays(today, 3).slice(5) },
-      { id: `${def.id}-c2`, kind: "birthday", name: "Player 8", md: addDays(today, 20).slice(5) },
+      ...bdays.map(([d, n], i) => ({ id: `${def.id}-b${i + 1}`, kind: "birthday", name: `Player ${n}`, md: addDays(today, d).slice(5) })),
       { id: `${def.id}-c3`, kind: "award", date: played, award: "potm", title: "", who: "Player 2", note: "Kept the ball close and looked up before every pass." },
+      { id: `${def.id}-c5`, kind: "award", date: played, award: "spirit", title: "", who: "Player 9", note: "Cheered on every teammate and helped pack up the goals." },
+      { id: `${def.id}-c6`, kind: "award", date: played2, award: "potm", title: "", who: "Player 6", note: "Won the ball back three times and passed it straight away." },
+      { id: `${def.id}-c7`, kind: "award", date: played2, award: "improved", title: "", who: "Player 11", note: "Called for the ball every time we had it." },
       { id: `${def.id}-c4`, kind: "milestone", date: played, title: "10 games together as a team", who: "", note: "" },
-      { id: `${def.id}-g1`, kind: "goal", date: addDays(played, -14), title: "Keep a clean sheet", note: "", hits: [{ date: played, vs: `Sample City ${def.age}`, note: "" }] },
-      { id: `${def.id}-g2`, kind: "goal", date: addDays(played, -14), title: "Two different scorers", note: "", hits: [] },
+      { id: `${def.id}-c8`, kind: "milestone", date: played2, title: "First goal of the season", who: "Player 3", note: "A first-time finish from a cut-back." },
+      { id: `${def.id}-c9`, kind: "milestone", date: addDays(played2, -7), title: "Every player has now played in goal", who: "", note: "" },
+      { id: `${def.id}-g1`, kind: "goal", date: addDays(played, -21), title: "Keep a clean sheet", note: "Everyone defends, even the strikers.", hits: [{ date: played, vs: `Sample City ${def.age}`, note: "" }] },
+      { id: `${def.id}-g2`, kind: "goal", date: addDays(played, -21), title: "Two different scorers", note: "", hits: [{ date: played2, vs: `Example Rovers ${def.age}`, note: "Player 3 and Player 7 both scored." }, { date: played, vs: `Sample City ${def.age}`, note: "" }] },
+      { id: `${def.id}-g3`, kind: "goal", date: addDays(played, -21), title: "Five passes before a shot", note: "Keep the ball and be patient.", hits: [] },
     ];
+    // Made-up calendar events around the matches: extra training, a team photo, a break and an end-of-year party.
     out.events[def.id] = [
       { id: `${def.id}-e1`, date: addDays(sat, 4), time: "17:30", kind: "training", title: "Extra training session (example)", place: "Our home ground (example)", note: "" },
+      { id: `${def.id}-e2`, date: addDays(sat, -3), time: "17:00", kind: "training", title: "Training moved to Wednesday (example)", place: "Our home ground (example)", note: "The usual field is closed for mowing." },
+      { id: `${def.id}-e3`, date: addDays(sat, 1), time: "10:00", kind: "club", title: "Team photo day (example)", place: "Club rooms (example)", note: "Wear the full home kit." },
+      { id: `${def.id}-e4`, date: addDays(sat, 15), time: "16:00", kind: "social", title: "End-of-year party (example)", place: "Club rooms (example)", note: "Bring a plate to share." },
+      { id: `${def.id}-e5`, date: addDays(sat, 22), time: "", kind: "other", title: "No training: summer break (example)", place: "", note: "Training starts again in the new year." },
     ];
     // Made-up labels on the positions, to show where a coach would put each child's first name.
     out.lineups[def.id] = plan.formations.map((f) => {

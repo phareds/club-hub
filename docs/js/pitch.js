@@ -7,7 +7,7 @@ export const FORMATS = {
   "5v5": { outfield: 4, formations: ["2-2", "1-2-1", "2-1-1"] },
   "7v7": { outfield: 6, formations: ["2-3-1", "3-2-1", "2-1-2-1", "3-1-2", "2-2-2"] },
   "9v9": { outfield: 8, formations: ["3-3-2", "3-2-3", "2-3-2-1", "3-4-1", "4-3-1"] },
-  "11v11": { outfield: 10, formations: ["4-4-2", "4-3-3", "4-2-3-1", "3-5-2", "4-1-4-1"] },
+  "11v11": { outfield: 10, formations: ["4-4-2", "4-1-2-1-2", "4-3-3", "4-2-3-1", "3-5-2", "4-1-4-1"] },
 };
 export const MAX_FORMATIONS = 4;
 
@@ -61,7 +61,9 @@ function roleName(line, n, j, k) {
     return `${side} forward`;
   }
   if (n > 3 && k <= 2) {
-    const kind = line === 1 ? "defensive" : "attacking";
+    // In a five-line shape (like the 4-4-2 diamond) the pair between the holding and attacking mids are centre mids.
+    const kind = line === 1 ? "defensive" : line === n - 2 ? "attacking" : "centre";
+    if (kind === "centre") return k === 1 ? "Centre mid" : `${side} centre mid`;
     return k === 1 ? `${kind[0].toUpperCase()}${kind.slice(1)} mid` : `${side} ${kind} mid`;
   }
   return k === 1 ? "Centre mid" : `${side} mid`;

@@ -46,6 +46,8 @@ function sampleData() {
           {
             name: "Our usual shape", formation: "2-3-1",
             notes: "What we play most weeks. Two at the back, three in midfield, one up front.",
+            // A video the coaches made, beside the club's own video for the 2-3-1 (see films.js).
+            films: [{"v":1,"id":"lionslow1","title":"Defending in a low block","where":"Defending in a low block","format":"7v7","formation":"2-3-1","scenes":[{"tag":"Without the ball","head":"Our low block","sub":"Drop deep \u00b7 close together","say":"When the other team is on top, we drop into our low block. Everyone gets back behind the ball, close together, in front of our goal.","cam":[50,30,1.2],"pos":{"l0p0":[38,14],"l0p1":[62,14],"l1p0":[20,20],"l1p1":[50,24],"l1p2":[80,20],"l2p0":[50,40],"ol0p0":[68,58],"ol0p1":[32,58],"ol1p0":[80,36],"ol1p1":[50,44],"ol1p2":[20,36],"ol2p0":[50,24]},"ball":"ol1p1","zones":[{"r":[12,8,88,30],"t":"good","label":"Our block"}],"moves":true,"areas":true},{"tag":"The back four","head":"No diving in","sub":"Stay on your feet \u00b7 be patient","say":"Our two defenders and the wide midfielders make a back four. Nobody dives in. Stay on your feet and wait for their mistake.","cam":[50,20,1.6],"hi":["l0p0","l0p1","l1p0","l1p2"]},{"tag":"Ball out wide","head":"Slide across","sub":"Shift together \u00b7 close the middle","say":"When they pass it wide, the whole block slides across together. The far side tucks in, so the middle stays shut.","cam":[36,26,1.3],"pos":{"l0p0":[30,14],"l0p1":[52,14],"l1p0":[14,20],"l1p1":[40,24],"l1p2":[62,20],"l2p0":[44,40]},"ball":"ol1p2","hi":["l1p0"],"tags":{"l1p0":"Shows them out"},"arrows":[{"k":"pass","a":"ol1p1","b":"ol1p2"}],"moves":true,"areas":true},{"tag":"The mistake","head":"Chasing the ball","sub":"One goes \u00b7 a gap opens","say":"The mistake is one player chasing the ball on their own. That pulls them out of the block and leaves a gap behind them.","cam":[36,26,1.3],"ball":"ol2p0","bad":["l1p1"],"tags":{"l1p1":"Chased it"},"arrows":[{"k":"run","a":"l1p1","b":[26,36]},{"k":"pass","a":"ol1p2","b":"ol2p0"}],"zones":[{"r":[34,18,62,32],"t":"bad","label":"Gap"}]},{"tag":"Win it","head":"Then go","sub":"Look forward \u00b7 striker is free","say":"When we win it, look forward straight away. Our striker stayed up the pitch, so a quick pass starts our counter-attack.","cam":[50,36,1.1],"reset":true,"pos":{"l0p0":[34,14],"l0p1":[60,14],"l1p0":[16,22],"l1p1":[44,24],"l1p2":[70,22],"l2p0":[54,48]},"ball":"l2p0","hi":["l2p0"],"tags":{"l2p0":"Free"},"arrows":[{"k":"pass","a":"l1p1","b":"l2p0"}],"moves":true}]}],
             roles: {
               gk: { name: "", text: "Talk to your defenders and tell them where to go. Use your hands in the box, then look for a quick roll to a full-back. When we have the ball, step up to the edge of the box so you're our extra passer." },
               l0p0: { name: "", text: "Stay goal side of their winger when they have the ball. When we win it, get wide by the touchline so the keeper or midfield can find you. Don't dribble across our own box." },
@@ -146,12 +148,45 @@ function sampleData() {
         g2: { kind: "goal", date: addDays(wk, -20), title: "Two different scorers", note: "", hits: [{ date: addDays(wk, -2), vs: "Heidelberg United U10", note: "Leo and Ava both scored." }, { date: addDays(wk, -9), vs: "Northcote City U10", note: "" }] },
         g3: { kind: "goal", date: addDays(wk, -6), title: "Five passes before a shot", note: "Keep the ball and be patient.", hits: [] },
       },
+      // The other two teams Coach Sam looks after, so every sample team has celebrations to show.
+      t2: {
+        c1: { kind: "birthday", name: "Zara", md: addDays(todayStr(), 2).slice(5) },
+        c2: { kind: "birthday", name: "Oliver", md: addDays(todayStr(), 16).slice(5) },
+        c3: { kind: "birthday", name: "Isla", md: addDays(todayStr(), 74).slice(5) },
+        c4: { kind: "birthday", name: "Jack", md: addDays(todayStr(), -20).slice(5) },
+        c5: { kind: "award", date: addDays(wk, -2), award: "potm", title: "", who: "Zara", note: "Two saves from one-on-ones and a great throw to start the attack." },
+        c6: { kind: "award", date: addDays(wk, -9), award: "improved", title: "", who: "Oliver", note: "Now checks his shoulder before every first touch." },
+        c7: { kind: "milestone", date: addDays(wk, -2), title: "Five games unbeaten", who: "", note: "" },
+        g1: { kind: "goal", date: addDays(wk, -20), title: "Win the ball back in their half", note: "Press together, straight after we lose it.", hits: [{ date: addDays(wk, -2), vs: "Reservoir Rangers U10", note: "" }, { date: addDays(wk, -9), vs: "Preston Lions U10", note: "" }] },
+        g2: { kind: "goal", date: addDays(wk, -20), title: "Score from a corner or free kick", note: "", hits: [] },
+      },
+      t3: {
+        c1: { kind: "birthday", name: "Ruby", md: addDays(todayStr(), 5).slice(5) },
+        c2: { kind: "birthday", name: "Henry", md: addDays(todayStr(), 33).slice(5) },
+        c3: { kind: "birthday", name: "Mila", md: addDays(todayStr(), 120).slice(5) },
+        c4: { kind: "award", date: addDays(wk, -2), award: "spirit", title: "", who: "Henry", note: "Kept smiling and kept talking even when we were behind." },
+        c5: { kind: "award", date: addDays(wk, -2), award: "coach", title: "", who: "Ruby", note: "Tried the new turn from training in the match." },
+        c6: { kind: "milestone", date: addDays(wk, -9), title: "Everyone has had a turn in goal", who: "", note: "" },
+        g1: { kind: "goal", date: addDays(wk, -20), title: "Three different scorers", note: "", hits: [{ date: addDays(wk, -9), vs: "Thornbury Athletic U9", note: "Ruby, Henry and Mila." }] },
+        g2: { kind: "goal", date: addDays(wk, -20), title: "Everyone touches the ball in the build-up to a goal", note: "", hits: [] },
+      },
     },
     // Calendar events for the U10 Lions (only that team's coaches and families see them).
     events: {
       t1: {
         e1: { date: addDays(wk, 3), time: "17:30", kind: "training", title: "Training moved to Thursday", place: "La Trobe University Sports Fields", note: "The usual Wednesday session moves this week." },
         e2: { date: addDays(wk, 13), time: "12:00", kind: "social", title: "End of season sausage sizzle", place: "Club rooms", note: "Families welcome. Please bring a plate to share." },
+        e3: { date: addDays(wk, 6), time: "08:15", kind: "club", title: "Club photo day", place: "Club rooms", note: "Full home kit, and come 15 minutes before your match." },
+        e4: { date: addDays(wk, 20), time: "", kind: "other", title: "No training: summer break", place: "", note: "Training starts again on Wednesday 13 January." },
+      },
+      t2: {
+        e1: { date: addDays(wk, 2), time: "17:00", kind: "training", title: "Goalkeeper session", place: "La Trobe University Sports Fields", note: "For anyone who wants a turn in goal." },
+        e2: { date: addDays(wk, 6), time: "08:15", kind: "club", title: "Club photo day", place: "Club rooms", note: "Full home kit." },
+        e3: { date: addDays(wk, 13), time: "12:00", kind: "social", title: "Pizza and awards night", place: "Club rooms", note: "" },
+      },
+      t3: {
+        e1: { date: addDays(wk, 6), time: "08:15", kind: "club", title: "Club photo day", place: "Club rooms", note: "Full home kit." },
+        e2: { date: addDays(wk, 10), time: "17:30", kind: "social", title: "Water fight after training", place: "La Trobe University Sports Fields", note: "Bring a towel and a change of clothes." },
       },
     },
     ladders: { t1: { [yr - 1]: { url: "https://www.playhq.com/", note: "Sample link for last season" } } },
@@ -168,6 +203,17 @@ function sampleData() {
         m2: { date: addDays(wk, -2), time: "10:15", opponent: "Heidelberg United U10", homeAway: "away", ground: "Olympic Park", address: "Heidelberg West VIC", round: "Round 2", notes: "", videos: [] },
         m3: { date: addDays(wk, 5), time: "09:00", opponent: "Bundoora United U10", homeAway: "home", ground: "La Trobe University Sports Fields", address: "Bundoora VIC", round: "Round 3", notes: "Bring a white shirt in case of a colour clash.", videos: [] },
         m4: { date: addDays(wk, 12), time: "11:30", opponent: "Fawkner Blues U10", homeAway: "away", ground: "CB Smith Reserve", address: "Fawkner VIC", round: "Round 4", notes: "", videos: [] },
+      },
+      t2: {
+        m1: { date: addDays(wk, -9), time: "10:30", opponent: "Preston Lions U10", homeAway: "away", ground: "Preston Reserve", address: "Preston VIC", round: "Round 1", notes: "", videos: [] },
+        m2: { date: addDays(wk, -2), time: "09:00", opponent: "Reservoir Rangers U10", homeAway: "home", ground: "La Trobe University Sports Fields", address: "Bundoora VIC", round: "Round 2", notes: "", videos: [] },
+        m3: { date: addDays(wk, 5), time: "11:15", opponent: "Eltham Redbacks U10", homeAway: "away", ground: "Eltham Lower Park", address: "Eltham VIC", round: "Round 3", notes: "Car pooling list is on the noticeboard.", videos: [] },
+        m4: { date: addDays(wk, 12), time: "09:00", opponent: "Mill Park U10", homeAway: "home", ground: "La Trobe University Sports Fields", address: "Bundoora VIC", round: "Round 4", notes: "", videos: [] },
+      },
+      t3: {
+        m1: { date: addDays(wk, -9), time: "09:00", opponent: "Thornbury Athletic U9", homeAway: "home", ground: "La Trobe University Sports Fields", address: "Bundoora VIC", round: "Round 1", notes: "", videos: [] },
+        m2: { date: addDays(wk, 5), time: "10:00", opponent: "Greensborough U9", homeAway: "away", ground: "War Memorial Park", address: "Greensborough VIC", round: "Round 2", notes: "", videos: [] },
+        m3: { date: addDays(wk, 12), time: "09:00", opponent: "Diamond Valley U9", homeAway: "home", ground: "La Trobe University Sports Fields", address: "Bundoora VIC", round: "Round 3", notes: "", videos: [] },
       },
     },
     library: {

@@ -13,6 +13,9 @@ import {
 import { AIM, PILLARS, AWARENESS, HOW_WE_COACH, FOR_PARENTS, LEARN_MORE, PILLAR_OF_SKILL } from "./philosophy.js";
 import { scrubDeep } from "./names.js";
 import { viewerHTML, editorHTML, enableBoards, boardText } from "./board.js";
+import { filmPlayerHTML, enableFilms, cleanFilm, FILM_MAX, FORMAT_WORDS, filmSecs, secsWords } from "./films.js";
+import { CLUB_FILMS, clubFilmFor, formationName } from "./filmlib.js";
+import { openStudio, setStudioHost, enableStudio } from "./filmstudio.js";
 import { readDocText, DOC_ACCEPT } from "./import.js";
 import { PROVIDERS, PROVIDER_KEYS, aiSettings, activeProvider, keyFor, modelFor, setProvider, saveKey, forgetKey, forgetAll, setModel, checkKey, checkModel, keyHint, askAI, clubPage, setClubAI, clubOn, clubLimit, clubAllowance, chosenProvider, canAsk, aiName, clubUsage, HELPER_URL, clubPlaylist, playlistReady, setNameGuard, namesRemoved } from "./ai.js";
 import { exampleTemplates, isExampleId } from "./examples.js";
@@ -237,7 +240,7 @@ function renderChrome() {
     ? [["#home", "My team", ICONS.team], ["#skills", "Skills", ICONS.skills], ["#way", "Our way", ICONS.way], ...(isCoach() ? [["#coach", "Coach", ICONS.coach]] : []), ["#teams", "Teams", ICONS.teams], ...(isAdmin() ? [["#admin", "Admin", ICONS.admin]] : S.profile.role === "coach" ? [["#families", "Families", ICONS.families]] : []), ["#me", "Me", ICONS.me]]
     : [];
   nav.innerHTML = links.map(([href, label, icon]) => {
-    const active = href === "#home" ? route === "#home" || /^#(team|plan|planedit|athome|matches|cheers)-/.test(route) : href === "#coach" ? /^#(coach|start|start-.+|ai-settings|prompts|library|notices|saves|templates|templates-\d{4})$/.test(route) : href === "#admin" ? /^#(admin|settings)$/.test(route) : route.startsWith(href);
+    const active = href === "#home" ? route === "#home" || /^#(team|plan|planedit|athome|matches|cheers|shape|films)-/.test(route) : href === "#coach" ? /^#(coach|start|start-.+|ai-settings|prompts|library|notices|saves|templates|templates-\d{4})$/.test(route) : href === "#admin" ? /^#(admin|settings)$/.test(route) : route.startsWith(href);
     return `<a href="${href}" class="${active ? "active" : ""}"${active ? ` aria-current="page"` : ""}><span class="ico" aria-hidden="true">${icon}</span><span>${label}</span></a>`;
   }).join("");
   document.body.classList.toggle("has-nav", links.length > 0);
@@ -287,6 +290,8 @@ async function render() {
       else if (h.startsWith("plan-")) { S.shapeFrom = null; html = await viewPlan(h.slice(5)); }
       else if (h.startsWith("shape-")) { S.shapeFrom = h.slice(6); html = await viewShape(h.slice(6)); }
       else if (h.startsWith("planedit-")) html = await viewPlanEdit(h.slice(9));
+      else if (h.startsWith("films-")) html = await viewFilms(h.slice(6));
+      else if (h === "filmclub") html = viewClubFilms();
       else if (h.startsWith("athome-")) html = await viewAtHome(h.slice(7));
       else if (h.startsWith("matches-")) html = await viewMatches(h.slice(8));
       else if (h.startsWith("ladder-")) html = await viewLadder(h.slice(7));
@@ -1707,8 +1712,12 @@ function normForm(f, format) {
     rowNotes: Array.from({ length: n }, (_, r) => (Array.isArray(src.rowNotes) && typeof src.rowNotes[r] === "string" ? src.rowNotes[r] : "")),
     moments: normMoments(src.moments, n),
     videos: normVids(src.videos),
+    films: normFilms(src.films, format),
   };
 }
+// Formation videos the coaches made (see films.js). Each keeps its own formation, so changing
+// the formation keeps them for when the coach changes it back.
+const normFilms = (list, format) => (Array.isArray(list) ? list : []).map((x) => cleanFilm(x, { format })).filter(Boolean).slice(0, FILM_MAX.perForm * 3);
 function normPlan(plan) {
   const src = plan || {};
   const p = blankPlan();
@@ -1898,7 +1907,7 @@ async function viewShape(teamId) {
   if (!t) return `<div class="card"><h2>Team not found</h2><a href="#teams">See all teams</a></div>`;
   const { plan } = await ensureTeam(teamId);
   const editor = canEditTeam(teamId);
-  const head = teamHead(t, "shape", editor ? `<a class="btn" href="#planedit-${esc(teamId)}">Edit formations &amp; set pieces</a>` : "");
+  const head = teamHead(t, "shape", editor ? `<a class="btn" href="#planedit-${esc(teamId)}">Edit formations &amp; set pieces</a> <a class="btn ghost" href="#films-${esc(teamId)}">Make or change videos</a>` : "");
   const p = plan ? normPlan(plan) : null;
   if (!p || (!p.formations.length && !p.setPlays.length)) return head + `<div class="card"><p class="muted">No formations or set pieces have been posted yet.${editor ? " Tap “Edit formations &amp; set pieces” to add them." : ""}</p></div>`;
   if (S.planUI.teamId !== teamId) { S.planUI = { teamId, fi: 0, cell: null, role: null, mi: 0 }; S.spUI = {}; }
@@ -1911,6 +1920,70 @@ async function viewShape(teamId) {
   return `${head}
     ${p.formations.length ? `<div id="lineup-wrap">${lineupHTML(p)}</div>` : ""}${plays}
 `;
+}
+
+// ---- formation videos: the club's video for the formation, and any the coaches made ----
+// The coach's own version of the club video shows in its place.
+function filmsFor(p, f) {
+  const own = (f.films || []).filter((x) => x.formation === f.formation);
+  const club = clubFilmFor(p.format, f.formation)?.film;
+  return [...(club && !own.some((x) => x.from === club.from) ? [club] : []), ...own];
+}
+// What a video's tab is called: the club's video (or the coach's version of it) is the overview.
+const filmTab = (x) => (x.from && x.from.startsWith("club:") ? "Overview video" : `${x.where && !["How it works", "Other"].includes(x.where) ? x.where : x.title} video`);
+// The tabs at the top of How we line up: the formation notes, then one tab for each video.
+const TAB_ICONS = {
+  notes: `<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 4h6v3H9zM8.5 11h7M8.5 14.5h7M8.5 18h4"/></svg>`,
+  star: `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.5l2.6 5.3 5.9.9-4.3 4.1 1 5.8L12 16.9l-5.2 2.7 1-5.8L3.5 9.7l5.9-.9z"/></svg>`,
+  play: `<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M10 8.5l5.5 3.5-5.5 3.5z"/></svg>`,
+};
+// The tabs inside How we line up: the formation notes, then one tab for each video. Icon above the words.
+function viewTabsHTML(list, ui) {
+  if (!list.length) return "";
+  const tab = (k, icon, label) => `<button type="button" role="tab" aria-selected="${ui.view === k}" class="${ui.view === k ? "on" : ""}" data-action="pickFilm" data-k="${esc(k)}">${TAB_ICONS[icon]}<span>${esc(label)}</span></button>`;
+  return `<div class="view-tabs" role="tablist" aria-label="Formation notes and videos">
+    ${tab("", "notes", "Formation notes")}${list.map((x) => tab(x.id, x.from?.startsWith("club:") ? "star" : "play", filmTab(x))).join("")}</div>`;
+}
+// Every club video, by match format, for any coach or family to watch.
+function viewClubFilms() {
+  const formats = [...new Set(CLUB_FILMS.map((x) => x.format))];
+  const ui = S.clubFilms ||= { format: formats[0], i: 0 };
+  if (!formats.includes(ui.format)) ui.format = formats[0];
+  const list = CLUB_FILMS.filter((x) => x.format === ui.format), x = list[Math.min(ui.i || 0, list.length - 1)];
+  return `${banner({ photo: PHOTOS.plan, eyebrow: "Formations", title: "Formation videos", sub: "Short animated videos on how each of our main formations works. Tap play to hear it read aloud, or read the captions.", small: true })}
+    <article class="card stack">
+      <div class="form-tabs" role="group" aria-label="Match format">${formats.map((k) => `<button type="button" class="${k === ui.format ? "on" : ""}" aria-pressed="${k === ui.format}" data-action="clubFilmFormat" data-format="${esc(k)}">${esc(FORMAT_WORDS[k] || k)}</button>`).join("")}</div>
+      <div class="var-tabs film-chips" role="tablist" aria-label="Formations">${list.map((y, i) => `<button type="button" role="tab" aria-selected="${y === x}" class="${y === x ? "on" : ""}" data-action="clubFilmPick" data-i="${i}">${esc(y.name)}</button>`).join("")}</div>
+      ${x ? filmPlayerHTML(x.film) : ""}
+      <p class="fine">Coaches can make their own version of any of these for their team, or new ones for other parts of the game, from their team's Formations &amp; set pieces tab.</p>
+    </article>`;
+}
+// The video maker for a team: only the team's coaches and the administrator.
+async function viewFilms(teamId) {
+  const t = teamById(teamId);
+  if (!t) return `<div class="card"><h2>Team not found</h2><a href="#teams">See all teams</a></div>`;
+  if (!canEditTeam(teamId)) return `<div class="card"><h2>Only this team's coaches can make its videos</h2><a href="#shape-${esc(teamId)}">Back to Formations &amp; set pieces</a></div>`;
+  const { plan } = await ensureTeam(teamId);
+  const p = plan ? normPlan(plan) : null;
+  const back = `<p class="back-guide"><a href="#shape-${esc(teamId)}">← Back to Formations &amp; set pieces</a></p>`;
+  if (!p || !p.format || !p.formations.length) return `${back}<div class="card"><h2>Set up a formation first</h2><p>Videos go with your team's formations. <a href="#planedit-${esc(teamId)}">Add your formations</a>, save them, then come back here.</p></div>`;
+  const fi = S.planUI?.teamId === teamId ? S.planUI.fi || 0 : 0;
+  const forms = p.formations.map((f) => ({ formation: f.formation, name: f.name, films: f.films, moments: (f.moments || []).map((m, j) => momentTitle(m, j)) }));
+  return `${back}${banner({ photo: PHOTOS.plan, eyebrow: `${esc(t.name)} · ${esc(t.year)}`, title: "Formation videos", sub: "Short animated videos that show your players how you play. Change the club's videos, or make your own for each part of the game.", small: true })}
+    <div id="film-studio">${openStudio({ teamId, format: p.format, formations: forms, fi })}</div>`;
+}
+// Save one formation's videos into the team's saved plan, leaving everything else as it was saved.
+async function saveFilms(teamId, fi, formation, films) {
+  delete S.teamCache[teamId];
+  const { plan } = await ensureTeam(teamId);
+  const c = savedBase(JSON.parse(JSON.stringify(plan || {})));
+  const f = c.formations[fi];
+  if (!f || f.formation !== formation) throw new Error("This team's formations have just changed. Please go back to Formations & set pieces and try again.");
+  f.films = normFilms(films, c.format);
+  if (!f.films.length) delete f.films;
+  if (JSON.stringify(c).length > 900000) throw new Error("Your team's plan is too full to save another video. Delete an older video first.");
+  await B.savePlan(teamId, c);
+  delete S.teamCache[teamId];
 }
 
 // ---- set pieces: up to 4 variations of each kind, which can be flipped to the other side ----
@@ -1969,13 +2042,25 @@ function lineupHTML(p) {
   const players = cellPositions(all, f.cells, ui.cell, n); // everyone stays on the pitch; roles not picked are faded
   const sel = positions.find((x) => x.key === ui.role);
   const dz = dzHas(p), dzOn = dz && dzShown(ui.teamId);
-  const tabs = p.formations.length > 1 ? `<div class="form-tabs" role="tablist" aria-label="Formations">${p.formations.map((g, i) =>
-    `<button type="button" role="tab" aria-selected="${i === ui.fi}" class="${i === ui.fi ? "on" : ""}" data-action="pickForm" data-i="${i}"><b>${esc(g.formation)}</b> ${esc(formTitle(g, i))}</button>`).join("")}</div>` : "";
+  // The formations are the main tabs (folder tabs over the card), shown even when there's only one.
+  const tabs = `<div class="form-tabs" role="tablist" aria-label="Formations">${p.formations.map((g, i) =>
+    `<button type="button" role="tab" aria-selected="${i === ui.fi}" class="${i === ui.fi ? "on" : ""}" data-action="pickForm" data-i="${i}"><b>${esc(g.formation)}</b> ${esc(formTitle(g, i))}</button>`).join("")}</div>`;
+  // The videos for this formation sit in tabs beside the formation notes.
+  const films = filmsFor(p, f), editor = canEditTeam(ui.teamId), film = films.find((x) => x.id === ui.view);
+  if (!film) ui.view = "";
+  const viewTabs = viewTabsHTML(films, ui);
+  const filmLinks = `<p class="fine film-foot">${editor ? `<a href="#films-${esc(ui.teamId)}">${films.length ? "Change these videos or make your own" : `Make a video for the ${esc(formationName(p.format, f.formation))}`}</a> · ` : ""}<a href="#filmclub">All the club's formation videos</a></p>`;
+  if (film) return `<h2 class="section">How we line up</h2>
+    ${tabs}<article class="card lineup film-card">
+      ${viewTabs}
+      ${filmPlayerHTML(film)}
+      ${filmLinks}
+    </article>`;
   const mTabs = moments.length ? `<div class="var-tabs moment-tabs" role="tablist" aria-label="Ball positions">${moments.map((x, j) =>
     `<button type="button" role="tab" aria-selected="${j === ui.mi}" class="${j === ui.mi ? "on" : ""}" data-action="pickMoment" data-i="${j}">${esc(momentTitle(x, j))}</button>`).join("")}</div>` : "";
   return `<h2 class="section">How we line up</h2>
-    <article class="card lineup">
-      ${tabs}
+    ${tabs}<article class="card lineup">
+      ${viewTabs}
       <p class="formation"><span class="chip">${esc(p.format)}</span> <strong>${esc(f.formation)}</strong> <span class="muted">(${esc(formationWords(f.formation))})</span></p>
       ${p.formations.length === 1 && f.name.trim() ? `<p><strong>${esc(f.name)}</strong></p>` : ""}
       ${f.notes ? `<p>${escLines(f.notes)}</p>` : ""}
@@ -1991,6 +2076,7 @@ function lineupHTML(p) {
       <div class="phase-note" id="phase-note">${cellNoteHTML(f, n, ui.cell, m, positions)}</div>
       <div class="role-chips">${positions.map((x) => `<button type="button" class="role-chip ${x.key === ui.role ? "on" : ""}" data-action="pickRole" data-key="${esc(x.key)}"><b>${esc(x.abbr)}</b> ${esc(x.name)}${x.kid ? ` ${kidTag(x)}` : ""}</button>`).join("")}</div>
       <div id="role-detail" class="role-detail" ${sel ? "" : "hidden"}>${sel ? roleDetailHTML(f, sel, m) : ""}</div>
+      ${films.length || editor ? filmLinks : ""}
       <div id="lineup-videos">${lineupVideosHTML(f, m)}</div>
     </article>
     <details class="card roles-all"><summary>${positions.length < all.length ? "Read these roles" : "Read every role"}</summary>
@@ -2260,12 +2346,13 @@ async function viewPlanEdit(teamId) {
       <div class="card inner stack">
         <div class="row wrap">
           <label class="grow">Name<input maxlength="40" data-bind="formations.${E.fi}.name" value="${esc(f.name)}" placeholder="e.g. Our usual shape"></label>
-          <label>Formation<select data-change="planFormation">${fmt.formations.map((k) => `<option ${k === f.formation ? "selected" : ""}>${k}</option>`).join("")}<option value="custom" ${standard ? "" : "selected"}>Other…</option></select></label>
+          <label>Formation<select data-change="planFormation">${fmt.formations.map((k) => `<option value="${k}" ${k === f.formation ? "selected" : ""}>${esc(formationName(p.format, k) === k ? k : `${formationName(p.format, k)} (${k})`)}</option>`).join("")}<option value="custom" ${standard ? "" : "selected"}>Other…</option></select></label>
           <label ${standard ? "hidden" : ""} class="custom-form">Your formation<input data-change="planCustom" value="${esc(standard ? "" : f.formation)}" placeholder="e.g. 2-2-1-1" inputmode="numeric" maxlength="12"></label>
         </div>
         <p class="fine">Numbers go from the back to the front and don't count the goalkeeper. In ${esc(p.format)} they add up to ${fmt.outfield}.</p>
         <label>When we use it<textarea rows="2" maxlength="${FORM_NOTE_MAX}" data-bind="formations.${E.fi}.notes" placeholder="e.g. Our starting shape most weeks.">${esc(f.notes)}</textarea></label>
         ${vidsEditHTML(`formations.${E.fi}.videos`, f.videos, "Videos for this formation")}
+        <p class="fine">Animated formation videos: ${clubFilmFor(p.format, f.formation) ? `the club has one for the ${esc(formationName(p.format, f.formation))}. ` : ""}<a href="#films-${esc(E.teamId)}">Make or change your team's videos</a> (save this part first).</p>
         ${p.formations.length > 1 ? `<div class="row end"><button type="button" class="btn small ghost danger-text" data-action="formRemove">Remove this formation</button></div>` : ""}
       </div>
       <div class="card inner stack dz-box" id="dz-ed">${dzEdHTML()}</div>
@@ -2473,7 +2560,8 @@ function cleanPlan(p, lenient = false) {
     });
     const fWhere = `the ${f.formation} formation`;
     return { name: txt(f.name, 40), formation: f.formation, notes: txt(f.notes, FORM_NOTE_MAX), roles, cells, rowNotes: f.rowNotes.slice(0, n).map((s) => txt(s, NOTE_MAX)),
-      moments, videos: tooMany(vids(f.videos, fWhere), SECTION_VIDEO_MAX, fWhere) };
+      moments, videos: tooMany(vids(f.videos, fWhere), SECTION_VIDEO_MAX, fWhere),
+      ...((f.films || []).length ? { films: normFilms(f.films, p.format) } : {}) };
   });
   const sectionVideos = {};
   for (const k of GROUPED_TYPES) {
@@ -3067,7 +3155,10 @@ const actions = {
       d.hidden = !pos; d.innerHTML = pos ? roleDetailHTML(f, pos, m) : "";
     }
   },
-  pickForm: (el) => { S.planUI.fi = +el.dataset.i; S.planUI.mi = 0; redrawLineup(); },
+  pickForm: (el) => { S.planUI.fi = +el.dataset.i; S.planUI.mi = 0; S.planUI.view = ""; redrawLineup(); },
+  pickFilm: (el) => { S.planUI.view = el.dataset.k || ""; redrawLineup(); },
+  clubFilmFormat: (el) => { S.clubFilms = { format: el.dataset.format, i: 0 }; render(); },
+  clubFilmPick: (el) => { (S.clubFilms ||= {}).i = +el.dataset.i; render(); },
   pickMoment: (el) => {
     const t = S.teamCache[S.planUI.teamId]; if (!t) return;
     const f = normPlan(t.plan).formations[S.planUI.fi], m = f?.moments?.[+el.dataset.i];
@@ -5078,6 +5169,11 @@ document.addEventListener("focusin", (e) => {
 });
 enablePitchDrag(onPitchDrop, onPitchTap);
 enableBoards();
+enableFilms();
+enableStudio();
+setStudioHost({
+  save: saveFilms, ask: (o) => askAI(o), canAsk, aiName: () => aiName(), preview: !!B.isPreview, toast, confirm: confirmBox,
+});
 // Enter in the link box reads the link, rather than saving the drill.
 document.addEventListener("keydown", (e) => {
   if (e.key !== "Enter" || !e.target.classList?.contains("import-url")) return;
