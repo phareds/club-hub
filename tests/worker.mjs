@@ -70,7 +70,7 @@ show("stranger", await call("/ask", { t: await tok("nobody"), body: { user: "hi"
 cfg = { enabled: false, coachDay: 2, clubDay: 3 }; show("switched off", await call("/ask", { t: await tok("coach1"), body: { user: "hi" } }));
 cfg = null; show("no config", await call("/ask", { t: await tok("coach1"), body: { user: "hi" } }));
 cfg = { enabled: true, coachDay: 2, clubDay: 3 };
-show("too long", await call("/ask", { t: await tok("coach1"), body: { user: "x".repeat(9000) } }));
+show("too long", await call("/ask", { t: await tok("coach1"), body: { user: "x".repeat(16000) } }));
 show("bad schema", await call("/ask", { t: await tok("coach1"), body: { user: "hi", schema: "x" } }));
 show("coach ok 1", await call("/ask", { t: await tok("coach1"), body: { user: "Plan please", system: "extra", schema: { type: "object", properties: {} } } }));
 const baseFetch = globalThis.fetch;
@@ -91,7 +91,7 @@ delete env.ANTHROPIC_API_KEY; show("no key", await call("/ask", { t: await tok("
 env.ANTHROPIC_API_KEY = "sk-ant-test";
 globalThis.fetch = ((f) => async (u, o) => String(u).includes("anthropic") ? new Response(JSON.stringify({ stop_reason: "end_turn", content: [{ type: "text", text: "ok" }] }), { status: 200 }) : f(u, o))(globalThis.fetch);
 kv.clear(); cfg = { enabled: true, coachDay: 50, clubDay: 200 };
-const huge = await W.fetch(new Request("https://h/ask", { method: "POST", headers: { Authorization: "Bearer " + await tok("coach1"), Origin: "https://phareds.github.io", "Content-Type": "application/json" }, body: JSON.stringify({ user: "hi", pad: "x".repeat(60000) }) }), env);
+const huge = await W.fetch(new Request("https://h/ask", { method: "POST", headers: { Authorization: "Bearer " + await tok("coach1"), Origin: "https://phareds.github.io", "Content-Type": "application/json" }, body: JSON.stringify({ user: "hi", pad: "x".repeat(9100000) }) }), env);
 show("huge body", huge.status);
 let n = 0; env.BURST = { limit: async () => ({ success: ++n <= 4 }) };
 const burst = []; for (let i = 0; i < 6; i++) burst.push((await call("/ask", { t: await tok("coach1"), body: { user: "b" } }))[0]);
